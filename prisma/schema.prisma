@@ -1,0 +1,292 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// One row per salon. Salon Sora is seeded. Avant Garde can be inserted later.
+model Tenant {
+  id           String   @id @default(uuid()) @db.Uuid
+  slug         String   @unique
+  name         String
+  timezone     String
+  city         String
+  bookingUrl   String
+  voiceProfile String
+  settingsJson Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  locations         Location[]
+  stylists          Stylist[]
+  services          Service[]
+  appointments      Appointment[]
+  captureJobs       CaptureJob[]
+  consents          Consent[]
+  captions          Caption[]
+  posts             Post[]
+  mediaAssets       MediaAsset[]
+  edits             Edit[]
+  pushSubscriptions PushSubscription[]
+  promptDispatches  PromptDispatch[]
+  loginAttempts     LoginAttempt[]
+  auditLogs         AuditLog[]
+}
+
+model Location {
+  id         String @id @default(uuid()) @db.Uuid
+  tenantId   String @db.Uuid
+  name       String
+  timezone   String
+  bookingUrl String
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stylists     Stylist[]
+  appointments Appointment[]
+
+  @@index([tenantId])
+}
+
+model Stylist {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  locationId  String   @db.Uuid
+  staffCode   String
+  displayName String
+  igHandle    String   @default("")
+  pinHash     String
+  role        String
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  location          Location           @relation(fields: [locationId], references: [id])
+  appointments      Appointment[]
+  captureJobs       CaptureJob[]
+  posts             Post[]
+  pushSubscriptions PushSubscription[]
+
+  @@unique([tenantId, staffCode])
+  @@index([tenantId])
+}
+
+model Service {
+  id          String  @id @default(uuid()) @db.Uuid
+  tenantId    String  @db.Uuid
+  name        String
+  category    String  @default("hair")
+  isVisual    Boolean @default(true)
+  leadMinutes Int     @default(15)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model Appointment {
+  id                 String   @id @default(uuid()) @db.Uuid
+  tenantId           String   @db.Uuid
+  locationId         String   @db.Uuid
+  stylistId          String   @db.Uuid
+  serviceId          String   @db.Uuid
+  externalId         String
+  provider           String   @default("demo")
+  startAt            DateTime
+  status             String
+  clientFirstNameEnc String   @default("")
+  clientRefHmac      String   @default("")
+  piiExpiresAt       DateTime
+  piiRedacted        Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  location         Location         @relation(fields: [locationId], references: [id])
+  stylist          Stylist          @relation(fields: [stylistId], references: [id])
+  service          Service          @relation(fields: [serviceId], references: [id])
+  captureJob       CaptureJob?
+  promptDispatch   PromptDispatch?
+
+  @@unique([tenantId, externalId])
+  @@index([tenantId, startAt])
+  @@index([stylistId, startAt])
+}
+
+model CaptureJob {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @db.Uuid
+  appointmentId String   @unique @db.Uuid
+  stylistId     String   @db.Uuid
+  state         String   @default("open")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointment Appointment  @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  stylist     Stylist      @relation(fields: [stylistId], references: [id])
+  media       MediaAsset[]
+  edits       Edit[]
+  consents    Consent[]
+  captions    Caption[]
+  posts       Post[]
+
+  @@index([tenantId])
+  @@index([stylistId])
+}
+
+/// Photo bytes live in Postgres for the MVP. See README for size limits.
+model MediaAsset {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @db.Uuid
+  captureJobId String    @db.Uuid
+  kind         String
+  bytes        Bytes
+  sha256       String
+  width        Int
+  height       Int
+  mimeType     String
+  byteSize     Int
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  captureJob CaptureJob @relation(fields: [captureJobId], references: [id], onDelete: Cascade)
+
+  @@unique([captureJobId, kind])
+  @@index([tenantId, captureJobId])
+}
+
+model Edit {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @db.Uuid
+  captureJobId    String   @db.Uuid
+  kind            String
+  paramsJson      Json
+  pipelineVersion String
+  createdAt       DateTime @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  captureJob CaptureJob @relation(fields: [captureJobId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, captureJobId])
+}
+
+/// Append-only consent ledger. Withdrawals are new rows, not edits.
+model Consent {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @db.Uuid
+  captureJobId   String   @db.Uuid
+  clientRefHmac  String
+  releaseVersion String
+  event          String
+  scopeJson      Json
+  signature      Bytes?
+  signedAt       DateTime @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  captureJob CaptureJob @relation(fields: [captureJobId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, captureJobId])
+  @@index([tenantId, signedAt])
+}
+
+model Caption {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @db.Uuid
+  captureJobId  String   @db.Uuid
+  style         String
+  text          String
+  model         String
+  promptVersion String
+  chosen        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  captureJob CaptureJob @relation(fields: [captureJobId], references: [id], onDelete: Cascade)
+  posts      Post[]
+
+  @@index([tenantId, captureJobId])
+}
+
+model Post {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @db.Uuid
+  captureJobId String   @db.Uuid
+  stylistId    String   @db.Uuid
+  captionId    String?  @db.Uuid
+  captionText  String
+  channel      String
+  status       String
+  createdAt    DateTime @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  captureJob CaptureJob @relation(fields: [captureJobId], references: [id], onDelete: Cascade)
+  stylist    Stylist    @relation(fields: [stylistId], references: [id])
+  caption    Caption?   @relation(fields: [captionId], references: [id])
+
+  @@index([tenantId, stylistId, createdAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  stylistId String   @db.Uuid
+  endpoint  String
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stylist Stylist @relation(fields: [stylistId], references: [id], onDelete: Cascade)
+
+  @@unique([stylistId, endpoint])
+  @@index([tenantId])
+}
+
+model PromptDispatch {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @db.Uuid
+  appointmentId String    @unique @db.Uuid
+  dueAt         DateTime
+  sentAt        DateTime?
+  channel       String?
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, dueAt])
+}
+
+model LoginAttempt {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  staffCode String
+  ip        String
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, staffCode, createdAt])
+  @@index([ip, createdAt])
+}
+
+model AuditLog {
+  id       String   @id @default(uuid()) @db.Uuid
+  tenantId String   @db.Uuid
+  actorId  String?
+  action   String
+  entity   String
+  entityId String
+  at       DateTime @default(now())
+  diffJson Json
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, at])
+}

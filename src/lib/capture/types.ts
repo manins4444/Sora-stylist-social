@@ -1,0 +1,34 @@
+import type { ConsentState, CaptureStep } from "@/lib/consent/policy";
+
+export type CaptionCard = {
+  id: string;
+  style: string;
+  text: string;
+  chosen: boolean;
+};
+
+export type CaptureView = {
+  appointmentId: string;
+  clientFirstName: string;
+  serviceName: string;
+  timeLabel: string;
+  step: CaptureStep;
+  consent: ConsentState;
+  manualTakedown: boolean;
+  honestEdit: boolean;
+  beforeVersion: string | null;
+  afterVersion: string | null;
+  compositeVersion: string | null;
+  variants: CaptionCard[];
+  chosenText: string | null;
+  shareStatus: string | null;
+};
+
+export class ActionError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}

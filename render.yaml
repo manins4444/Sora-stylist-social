@@ -1,0 +1,40 @@
+# Render free web service. Database is Neon (or any Postgres): set DATABASE_URL
+# in the Render dashboard. Do not put the real URL in this file.
+services:
+  - type: web
+    name: salon-sora-stylist-social
+    runtime: node
+    plan: free
+    region: ohio
+    buildCommand: npm ci && npx prisma generate && npx prisma migrate deploy && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: PII_ENCRYPTION_KEY
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: APP_URL
+        sync: false
+      - key: CAPTION_PROVIDER
+        value: template
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:owner@salonsora.example
+      - key: DEMO_TOOLS
+        value: "false"
+      - key: DEMO_HINTS
+        value: "false"
