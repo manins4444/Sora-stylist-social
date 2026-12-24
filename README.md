@@ -33,7 +33,10 @@ Demo staff (fictional clients, not a real book of business). Change these PINs b
 | Alicia Vega | alicia | 2580 | Stylist |
 | Jordan Hale | jordan | 3691 | Stylist |
 | Priya Shah | priya | 1470 | Stylist |
+| Test Stylist | test | 2468 | Stylist |
 | Mani Suri | mani | 8024 | Manager |
+
+Test Stylist is seeded with no appointments so you can walk the capture flow from a blank book.
 
 `DEMO_TOOLS=true` shows “Reset demo appointments to today” in manager settings. Leave it false in production.
 
@@ -105,10 +108,24 @@ The Meevo API adapter in `src/lib/booking/connector.ts` is a stub. It does not c
 
 Times without a zone are read as America/New_York.
 
+## Test flow (no appointment)
+
+1. Seed demo data if needed: `npm run db:seed`.
+2. Sign in as `test` / `2468`. Today should say there are no appointments.
+3. Leave client name and service blank, then tap **Start Before & After**.
+4. Take a before photo.
+5. Check the release, pick face or back of head, sign, and save consent.
+6. Take the after photo with the faded before overlay.
+7. Pick one of the three captions.
+8. Share or download. Confirm the share shows on Manager → Overview.
+
+A manager can run the same capture from Manager → Overview. Walk-in visits also appear on Manager → Appointments and in the consent ledger.
+
 ## What the visit does
 
 1. Sign in with a staff code and PIN. Five failures in 15 minutes locks that code. A shared salon IP can absorb more mistakes before it locks.
 2. Today shows the book. At 15 minutes before the start, push says `Take a before photo of <first name>`. Up next shows the same window even without push.
+   A stylist or manager can also tap **Start Before & After** for a walk-in, an unbooked visit, or a test. Client first name and service are optional. Blank fields become Client and Walk-in. That tap creates a walk-in visit and opens the same capture flow. Walk-ins do not send a 15-minute reminder.
 3. Before photo, then consent (checkbox, face or back of head, finger signature). Decline deletes the photo bytes and keeps the ledger row.
 4. After photo. The faded before shot sits at 40% opacity so the angle can match. The server applies one crop and one lighting fix (`honest-v1`) to both files and appends an edit log. There is no beauty filter and no saturation change.
 5. Three captions (warm, short, from the chair). The generator is an interface. With no OpenAI key, a template writer is used. The model never receives the client name. Output is rejected if it names the client, drops the booking link or disclosure, uses more than five hashtags, or makes a results claim.

@@ -4,7 +4,7 @@ import { jsonError } from "@/lib/http";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const session = await authed(request, "stylist");
+    const session = await authed(request);
     if (!isSession(session)) return session;
     const body = (await request.json()) as { captionId?: string; text?: string };
     if (!body.captionId || typeof body.text !== "string" || !body.text.trim()) {

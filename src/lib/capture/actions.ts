@@ -1,10 +1,19 @@
+import { randomUUID } from "crypto";
 import sharp from "sharp";
 import { getCaptionGenerator } from "@/lib/captions";
 import { clientNamesToBlock, validateCaption, type CaptionContext } from "@/lib/captions/prompt";
 import { parseSettings } from "@/lib/salon";
-import { decryptString } from "@/lib/crypto";
+import { clientRefHmac, decryptString, encryptString, tenantHmacSecret } from "@/lib/crypto";
 import { formatSalonTime } from "@/lib/dates";
-import { displayFirstName } from "@/lib/privacy";
+import { displayFirstName, firstNameExpiry } from "@/lib/privacy";
+import {
+  isWalkInProvider,
+  normalizeWalkInInput,
+  walkInTimeLabel,
+  WALK_IN_PROVIDER,
+  WALK_IN_STATUS,
+  type WalkInInput,
+} from "@/lib/capture/walk-in";
 import {
   deriveStep,
   persistedState,
@@ -92,7 +101,9 @@ export function toCaptureView(appointment: Detail): CaptureView {
     appointmentId: appointment.id,
     clientFirstName: displayFirstName(name),
     serviceName: appointment.service.name,
-    timeLabel: formatSalonTime(appointment.startAt),
+    timeLabel: isWalkInProvider(appointment.provider)
+      ? walkInTimeLabel(formatSalonTime(appointment.startAt))
+      : formatSalonTime(appointment.startAt),
     step,
     consent,
     manualTakedown: effect.manualTakedown,
@@ -249,6 +260,62 @@ async function storeProcessed(tx: Tx, appointment: Detail, captureJobId: string,
 export async function getCaptureView(session: SessionPayload, appointmentId: string): Promise<CaptureView> {
   const appointment = await requireAppointment(session, appointmentId, false);
   return toCaptureView(appointment);
+}
+
+/**
+ * Start a before/after capture with no booked appointment.
+ * Persists a walk-in visit so consent, captions, shares, and manager views keep working.
+ */
+export async function startWalkInCapture(session: SessionPayload, input: WalkInInput = {}): Promise<CaptureView> {
+  const normalized = normalizeWalkInInput(input);
+  return withTenant(session.tenantId, async (tx) => {
+    const stylist = await tx.stylist.findFirst({
+      where: { id: session.stylistId, tenantId: session.tenantId, active: true },
+    });
+    if (!stylist) throw new ActionError("This sign-in is no longer active.", 401);
+    const service = await tx.service.upsert({
+      where: { tenantId_name: { tenantId: session.tenantId, name: normalized.serviceName } },
+      create: { tenantId: session.tenantId, name: normalized.serviceName, isVisual: true, leadMinutes: 15 },
+      update: {},
+    });
+    const now = new Date();
+    const externalId = `walkin-${randomUUID()}`;
+    const appointment = await tx.appointment.create({
+      data: {
+        tenantId: session.tenantId,
+        locationId: stylist.locationId,
+        stylistId: stylist.id,
+        serviceId: service.id,
+        externalId,
+        provider: WALK_IN_PROVIDER,
+        startAt: now,
+        status: WALK_IN_STATUS,
+        clientFirstNameEnc: normalized.clientFirstName ? encryptString(normalized.clientFirstName) : "",
+        clientRefHmac: clientRefHmac(tenantHmacSecret(), WALK_IN_PROVIDER, externalId),
+        piiExpiresAt: firstNameExpiry(now),
+        piiRedacted: false,
+      },
+    });
+    await tx.captureJob.create({
+      data: {
+        tenantId: session.tenantId,
+        appointmentId: appointment.id,
+        stylistId: stylist.id,
+        state: "open",
+      },
+    });
+    await writeAudit(tx, {
+      tenantId: session.tenantId,
+      actorId: session.stylistId,
+      action: "capture.walk_in",
+      entity: "appointment",
+      entityId: appointment.id,
+      diff: { provider: WALK_IN_PROVIDER, service: normalized.serviceName, named: Boolean(normalized.clientFirstName) },
+    });
+    const detail = await loadDetail(tx, session.tenantId, appointment.id, stylist.id);
+    if (!detail) throw new ActionError("Could not start that capture.", 500);
+    return toCaptureView(detail);
+  });
 }
 
 export async function saveBefore(session: SessionPayload, appointmentId: string, original: Buffer): Promise<CaptureView> {

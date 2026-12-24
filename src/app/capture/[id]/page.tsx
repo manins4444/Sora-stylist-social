@@ -11,8 +11,8 @@ export default async function CapturePage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   try {
     const view = await getCaptureView(session, id);
-    return <CaptureFlow initial={view} />;
+    return <CaptureFlow initial={view} homeHref={session.role === "manager" ? "/admin" : "/today"} />;
   } catch {
-    redirect("/today");
+    redirect(session.role === "manager" ? "/admin" : "/today");
   }
 }

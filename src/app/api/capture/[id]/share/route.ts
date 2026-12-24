@@ -6,7 +6,7 @@ const OUTCOMES = ["handed_off", "downloaded", "cancelled"] as const;
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const session = await authed(request, "stylist");
+    const session = await authed(request);
     if (!isSession(session)) return session;
     const body = (await request.json()) as { outcome?: string };
     const outcome = OUTCOMES.find((item) => item === body.outcome);

@@ -57,7 +57,7 @@ function download(blob: Blob, name: string) {
   URL.revokeObjectURL(url);
 }
 
-export function CaptureFlow({ initial }: { initial: CaptureView }) {
+export function CaptureFlow({ initial, homeHref = "/today" }: { initial: CaptureView; homeHref?: string }) {
   const [view, setView] = useState(initial);
   const [override, setOverride] = useState<CaptureStep | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -228,8 +228,8 @@ export function CaptureFlow({ initial }: { initial: CaptureView }) {
 
   return (
     <main className="app-narrow">
-      <a className="back" href="/today">
-        Today
+      <a className="back" href={homeHref}>
+        {homeHref === "/admin" ? "Manager" : "Today"}
       </a>
       <p className="eyebrow">{stepLabel(step)}</p>
       <h1>

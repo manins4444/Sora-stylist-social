@@ -1,3 +1,4 @@
+import { isWalkInProvider } from "@/lib/capture/walk-in";
 import { decryptString } from "@/lib/crypto";
 import { formatSalonTime } from "@/lib/dates";
 import { displayFirstName } from "@/lib/privacy";
@@ -50,7 +51,7 @@ export default async function AppointmentsPage() {
                   <td>{row.stylist.displayName}</td>
                   <td>{displayFirstName(name)}</td>
                   <td>{row.service.name}</td>
-                  <td>{shared ? "Shared" : row.status}</td>
+                  <td>{shared ? "Shared" : isWalkInProvider(row.provider) ? "Walk-in" : row.status}</td>
                 </tr>
               );
             })}
