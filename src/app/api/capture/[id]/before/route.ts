@@ -11,7 +11,7 @@ async function photoBytes(request: Request): Promise<Buffer> {
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const session = await authed(request, "stylist");
+    const session = await authed(request);
     if (!isSession(session)) return session;
     const { id } = await context.params;
     const view = await saveBefore(session, id, await photoBytes(request));

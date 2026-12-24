@@ -4,7 +4,7 @@ import { saveAfter } from "@/lib/capture/actions";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const session = await authed(request, "stylist");
+    const session = await authed(request);
     if (!isSession(session)) return session;
     const form = await request.formData();
     const file = form.get("photo");

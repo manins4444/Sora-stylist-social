@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LogoutButton } from "@/components/LogoutButton";
 import { PushOptIn } from "@/components/PushOptIn";
+import { WalkInCapture } from "@/components/WalkInCapture";
+import { isWalkInProvider } from "@/lib/capture/walk-in";
 import { decryptString } from "@/lib/crypto";
 import { formatSalonTime, todayRange } from "@/lib/dates";
 import { displayFirstName } from "@/lib/privacy";
@@ -20,8 +22,8 @@ export default async function TodayPage() {
   await dispatchDuePrompts(session.tenantId).catch(() => undefined);
   const range = todayRange();
   const now = new Date();
-  const rows = await withTenant(session.tenantId, (tx) =>
-    tx.appointment.findMany({
+  const { rows, services } = await withTenant(session.tenantId, async (tx) => {
+    const appointments = await tx.appointment.findMany({
       where: {
         tenantId: session.tenantId,
         stylistId: session.stylistId,
@@ -37,8 +39,14 @@ export default async function TodayPage() {
         },
       },
       orderBy: { startAt: "asc" },
-    }),
-  );
+    });
+    const serviceRows = await tx.service.findMany({
+      where: { tenantId: session.tenantId, isVisual: true },
+      orderBy: { name: "asc" },
+      select: { name: true },
+    });
+    return { rows: appointments, services: serviceRows.map((item) => item.name) };
+  });
 
   const cards = rows.map((row) => {
     const media = row.captureJob?.media ?? [];
@@ -48,7 +56,7 @@ export default async function TodayPage() {
     const due = now.getTime() >= promptDueAt(row.startAt).getTime();
     return {
       id: row.id,
-      time: formatSalonTime(row.startAt),
+      time: isWalkInProvider(row.provider) ? "Walk-in" : formatSalonTime(row.startAt),
       name: displayFirstName(name),
       service: row.service.name,
       status: row.status,
@@ -71,6 +79,7 @@ export default async function TodayPage() {
       </header>
       <p className="lede">{range.label}</p>
       <p>{session.name}</p>
+      <WalkInCapture services={services} />
       <PushOptIn />
       <section>
         <h2>Up next</h2>

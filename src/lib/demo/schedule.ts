@@ -14,6 +14,7 @@ export const DEMO_STAFF: DemoStylist[] = [
   { staffCode: "alicia", displayName: "Alicia Vega", igHandle: "hairbyalicia", pin: "2580", role: "stylist" },
   { staffCode: "jordan", displayName: "Jordan Hale", igHandle: "jordanhale.hair", pin: "3691", role: "stylist" },
   { staffCode: "priya", displayName: "Priya Shah", igHandle: "priyashah.color", pin: "1470", role: "stylist" },
+  { staffCode: "test", displayName: "Test Stylist", igHandle: "", pin: "2468", role: "stylist" },
   { staffCode: "mani", displayName: "Mani Suri", igHandle: "salonsora", pin: "8024", role: "manager" },
 ];
 

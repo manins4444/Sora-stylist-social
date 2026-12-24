@@ -5,7 +5,7 @@ import type { Likeness } from "@/lib/consent/policy";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const session = await authed(request, "stylist");
+    const session = await authed(request);
     if (!isSession(session)) return session;
     const body = (await request.json()) as { accepted?: boolean; likeness?: string; signature?: string };
     const { id } = await context.params;

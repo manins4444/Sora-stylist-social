@@ -65,6 +65,9 @@ h2 { font-size: 1.7rem; margin: 0 0 8px; }
 }
 .card { padding: 18px; margin: 14px 0; }
 .card-hot { background: var(--hot); border-color: var(--hot-line); }
+.walk-in { margin: 8px 0 18px; }
+.walk-in h2 { margin-bottom: 6px; }
+.walk-in .stack { margin-top: 12px; }
 .appt {
   display: grid;
   grid-template-columns: 92px 1fr auto;

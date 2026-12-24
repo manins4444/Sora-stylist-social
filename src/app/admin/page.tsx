@@ -1,3 +1,4 @@
+import { WalkInCapture } from "@/components/WalkInCapture";
 import { formatSalonTime, weekRange } from "@/lib/dates";
 import { getSession } from "@/lib/session";
 import { withTenant } from "@/lib/with-tenant";
@@ -23,7 +24,12 @@ export default async function AdminHomePage() {
       include: { stylist: true },
       orderBy: { createdAt: "desc" },
     });
-    return { stylists, posts };
+    const services = await tx.service.findMany({
+      where: { tenantId: session.tenantId, isVisual: true },
+      orderBy: { name: "asc" },
+      select: { name: true },
+    });
+    return { stylists, posts, services: services.map((item) => item.name) };
   });
   const counts = new Map<string, number>();
   const seen = new Set<string>();
@@ -36,6 +42,7 @@ export default async function AdminHomePage() {
 
   return (
     <main>
+      <WalkInCapture services={data.services} />
       <p className="lede">Posts this week · {range.label}</p>
       <section className="stats">
         {data.stylists.map((stylist) => (

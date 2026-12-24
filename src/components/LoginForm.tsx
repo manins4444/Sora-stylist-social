@@ -81,7 +81,9 @@ export function LoginForm({ showHints }: { showHints: boolean }) {
           {error}
         </p>
       ) : null}
-      {showHints ? <p className="hint muted">Demo stylist alicia, PIN 2580. Manager mani, PIN 8024.</p> : null}
+      {showHints ? (
+        <p className="hint muted">Demo stylist alicia, PIN 2580. Test stylist test, PIN 2468 (no appointments). Manager mani, PIN 8024.</p>
+      ) : null}
       <button className="btn" type="submit" disabled={busy}>
         {busy ? "Signing in…" : "Sign in"}
       </button>
