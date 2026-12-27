@@ -150,6 +150,8 @@ model MediaAsset {
   width        Int
   height       Int
   mimeType     String
+  mediaType    String    @default("image")
+  durationMs   Int?
   byteSize     Int
   deletedAt    DateTime?
   createdAt    DateTime  @default(now())

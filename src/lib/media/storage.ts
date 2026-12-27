@@ -2,7 +2,8 @@ import { createHash } from "crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
-export type PhotoKind = "before" | "after" | "composite";
+export type PhotoKind = "before" | "after" | "composite" | "before_poster" | "after_poster" | "reel";
+export type MediaType = "image" | "video";
 
 export type StoredPhoto = {
   storageKey: string;
@@ -19,6 +20,8 @@ export type PhotoPut = {
   kind: PhotoKind;
   bytes: Buffer;
   mimeType: string;
+  mediaType?: MediaType;
+  durationMs?: number | null;
   width: number;
   height: number;
 };
@@ -54,6 +57,8 @@ export async function putPhoto(tx: Tx, input: PhotoPut): Promise<StoredPhoto> {
       width: input.width,
       height: input.height,
       mimeType: input.mimeType,
+      mediaType: input.mediaType ?? (input.mimeType.startsWith("video/") ? "video" : "image"),
+      durationMs: input.durationMs ?? null,
       byteSize: input.bytes.length,
       deletedAt: null,
     },
@@ -63,6 +68,8 @@ export async function putPhoto(tx: Tx, input: PhotoPut): Promise<StoredPhoto> {
       width: input.width,
       height: input.height,
       mimeType: input.mimeType,
+      mediaType: input.mediaType ?? (input.mimeType.startsWith("video/") ? "video" : "image"),
+      durationMs: input.durationMs ?? null,
       byteSize: input.bytes.length,
       deletedAt: null,
     },

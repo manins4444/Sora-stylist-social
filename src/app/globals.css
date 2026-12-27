@@ -140,6 +140,48 @@ textarea { min-height: 140px; resize: vertical; }
   object-fit: cover;
   display: block;
 }
+.viewfinder.recording { box-shadow: 0 0 0 4px #c0392b; }
+.record-hud {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(20, 12, 10, 0.72);
+  color: white;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+.record-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff4d4d;
+  box-shadow: 0 0 0 4px rgba(255, 77, 77, 0.25);
+}
+.capture-hint { margin: 10px 0 0; }
+.capture-btn {
+  position: relative;
+  overflow: hidden;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+.capture-btn.recording { background: #8a1f1f; }
+.record-ring {
+  position: absolute;
+  inset: 6px;
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+}
+.capture-btn.recording .record-ring { opacity: 1; }
+.reel-preview { width: 100%; border-radius: 18px; display: block; background: #111; }
 .viewfinder .ghost { position: absolute; inset: 0; opacity: 0.4; }
 .viewfinder .frame {
   position: absolute;

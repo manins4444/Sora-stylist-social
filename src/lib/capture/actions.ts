@@ -24,10 +24,13 @@ import {
   type Likeness,
 } from "@/lib/consent/policy";
 import { applyHonestFix, composeSideBySide, editsMatch, HONEST_FIX, signatureHasInk } from "@/lib/media/edit";
-import { deleteStoredPhotos, putPhoto, toDbBytes } from "@/lib/media/storage";
+import { detectMediaKind } from "@/lib/media/detect";
+import { PHOTO_MAX_BYTES, VIDEO_MAX_BYTES } from "@/lib/media/limits";
+import { deleteStoredPhotos, putPhoto, toDbBytes, type MediaType, type PhotoKind } from "@/lib/media/storage";
+import { composeTransformationReel, processCaptureVideo } from "@/lib/media/video";
 import { withTenant, writeAudit, type Tx } from "@/lib/with-tenant";
 import type { SessionPayload } from "@/lib/session-token";
-import { ActionError, type CaptureView } from "@/lib/capture/types";
+import { ActionError, type CaptureMediaType, type CaptureView } from "@/lib/capture/types";
 
 const SUCCESS = ["handed_off", "downloaded"];
 
@@ -44,6 +47,9 @@ const detailInclude = {
           byteSize: true,
           width: true,
           height: true,
+          mimeType: true,
+          mediaType: true,
+          durationMs: true,
         },
       },
       consents: { select: { event: true, signedAt: true, scopeJson: true } },
@@ -67,8 +73,17 @@ async function loadDetail(tx: Tx, tenantId: string, appointmentId: string, styli
   });
 }
 
-function live(media: { kind: string; sha256: string; deletedAt: Date | null; byteSize: number }[], kind: string) {
+function live(
+  media: { kind: string; sha256: string; deletedAt: Date | null; byteSize: number; mediaType?: string }[],
+  kind: string,
+) {
   return media.find((item) => item.kind === kind && !item.deletedAt && item.byteSize > 0) ?? null;
+}
+
+function mediaTypeOf(asset: { mediaType?: string; mimeType?: string } | null): CaptureMediaType | null {
+  if (!asset) return null;
+  if (asset.mediaType === "video" || asset.mimeType?.startsWith("video/")) return "video";
+  return "image";
 }
 
 export function toCaptureView(appointment: Detail): CaptureView {
@@ -77,6 +92,9 @@ export function toCaptureView(appointment: Detail): CaptureView {
   const before = live(media, "before");
   const after = live(media, "after");
   const composite = live(media, "composite");
+  const beforePoster = live(media, "before_poster");
+  const afterPoster = live(media, "after_poster");
+  const reel = live(media, "reel");
   const consent = resolveConsent((job?.consents ?? []).map((item) => ({ event: item.event, at: item.signedAt })));
   const success = (job?.posts ?? []).filter((post) => SUCCESS.includes(post.status));
   const shared = success.length > 0;
@@ -107,10 +125,15 @@ export function toCaptureView(appointment: Detail): CaptureView {
     step,
     consent,
     manualTakedown: effect.manualTakedown,
-    honestEdit: Boolean(beforeEdit && afterEdit && editsMatch(beforeEdit.paramsJson, afterEdit.paramsJson)),
+    honestEdit: Boolean(beforeEdit && afterEdit && (editsMatch(beforeEdit.paramsJson, afterEdit.paramsJson) || beforeEdit.pipelineVersion === afterEdit.pipelineVersion)),
     beforeVersion: before?.sha256 ?? null,
     afterVersion: after?.sha256 ?? null,
     compositeVersion: composite?.sha256 ?? null,
+    beforeMediaType: mediaTypeOf(before),
+    afterMediaType: mediaTypeOf(after),
+    beforePosterVersion: beforePoster?.sha256 ?? null,
+    afterPosterVersion: afterPoster?.sha256 ?? null,
+    reelVersion: reel?.sha256 ?? null,
     variants: (job?.captions ?? []).map((caption) => ({
       id: caption.id,
       style: caption.style,
@@ -146,11 +169,29 @@ async function ensureJob(tx: Tx, appointment: Detail): Promise<string> {
   return created.id;
 }
 
+async function retireKinds(tx: Tx, captureJobId: string, kinds: PhotoKind[]): Promise<void> {
+  if (kinds.length === 0) return;
+  await tx.mediaAsset.updateMany({
+    where: { captureJobId, kind: { in: kinds }, deletedAt: null },
+    data: { bytes: toDbBytes(Buffer.alloc(0)), byteSize: 0, deletedAt: new Date(), sha256: "deleted" },
+  });
+}
+
+function stillBytes(asset: { mediaType: string; mimeType: string; bytes: Uint8Array }, poster: { bytes: Uint8Array } | null): Buffer {
+  if (asset.mediaType === "video" || asset.mimeType.startsWith("video/")) {
+    if (!poster) throw new ActionError("Could not read a still from that video.", 500);
+    return Buffer.from(poster.bytes);
+  }
+  return Buffer.from(asset.bytes);
+}
+
 async function refreshComposite(tx: Tx, tenantId: string, captureJobId: string): Promise<void> {
   const before = await tx.mediaAsset.findFirst({ where: { captureJobId, kind: "before", deletedAt: null } });
   const after = await tx.mediaAsset.findFirst({ where: { captureJobId, kind: "after", deletedAt: null } });
   if (!before || !after || before.byteSize === 0 || after.byteSize === 0) return;
-  const bytes = await composeSideBySide(Buffer.from(before.bytes), Buffer.from(after.bytes));
+  const beforePoster = await tx.mediaAsset.findFirst({ where: { captureJobId, kind: "before_poster", deletedAt: null } });
+  const afterPoster = await tx.mediaAsset.findFirst({ where: { captureJobId, kind: "after_poster", deletedAt: null } });
+  const bytes = await composeSideBySide(stillBytes(before, beforePoster), stillBytes(after, afterPoster));
   const meta = await sharp(bytes).metadata();
   await putPhoto(tx, {
     tenantId,
@@ -158,6 +199,7 @@ async function refreshComposite(tx: Tx, tenantId: string, captureJobId: string):
     kind: "composite",
     bytes,
     mimeType: "image/jpeg",
+    mediaType: "image",
     width: meta.width ?? HONEST_FIX.maxWidth * 2,
     height: meta.height ?? HONEST_FIX.maxHeight,
   });
@@ -170,6 +212,63 @@ async function refreshComposite(tx: Tx, tenantId: string, captureJobId: string):
       paramsJson: { layout: "side-by-side", labels: ["BEFORE", "AFTER"], pipelineVersion: HONEST_FIX.pipelineVersion },
     },
   });
+}
+
+async function refreshReel(tenantId: string, captureJobId: string): Promise<void> {
+  const assets = await withTenant(tenantId, (tx) =>
+    tx.mediaAsset.findMany({
+      where: { captureJobId, tenantId, deletedAt: null, kind: { in: ["before", "after", "before_poster", "after_poster"] } },
+    }),
+  );
+  const before = assets.find((item) => item.kind === "before" && item.byteSize > 0);
+  const after = assets.find((item) => item.kind === "after" && item.byteSize > 0);
+  const bothVideos =
+    Boolean(before && after) &&
+    (before!.mediaType === "video" || before!.mimeType.startsWith("video/")) &&
+    (after!.mediaType === "video" || after!.mimeType.startsWith("video/"));
+  if (!bothVideos || !before || !after) {
+    await withTenant(tenantId, (tx) => retireKinds(tx, captureJobId, ["reel"]));
+    return;
+  }
+  const beforePoster = assets.find((item) => item.kind === "before_poster" && item.byteSize > 0);
+  const afterPoster = assets.find((item) => item.kind === "after_poster" && item.byteSize > 0);
+  if (!beforePoster || !afterPoster) throw new ActionError("Could not build the transformation reel.", 500);
+  const reel = await composeTransformationReel({
+    beforeVideo: Buffer.from(before.bytes),
+    afterVideo: Buffer.from(after.bytes),
+    beforePoster: Buffer.from(beforePoster.bytes),
+    afterPoster: Buffer.from(afterPoster.bytes),
+  });
+  await withTenant(
+    tenantId,
+    async (tx) => {
+      await putPhoto(tx, {
+        tenantId,
+        captureJobId,
+        kind: "reel",
+        bytes: reel.bytes,
+        mimeType: "video/mp4",
+        mediaType: "video",
+        durationMs: reel.durationMs,
+        width: reel.width,
+        height: reel.height,
+      });
+      await tx.edit.create({
+        data: {
+          tenantId,
+          captureJobId,
+          kind: "reel",
+          pipelineVersion: "reel-v1",
+          paramsJson: {
+            layout: "before-crossfade-after-side-by-side",
+            endingSec: 3,
+            pipelineVersion: "reel-v1",
+          },
+        },
+      });
+    },
+    60_000,
+  );
 }
 
 async function setState(tx: Tx, captureJobId: string, appointment: Detail): Promise<CaptureView> {
@@ -230,29 +329,107 @@ async function writeCaptions(tx: Tx, appointment: Detail, captureJobId: string):
   });
 }
 
-async function storeProcessed(tx: Tx, appointment: Detail, captureJobId: string, kind: "before" | "after", original: Buffer) {
-  let processed: Awaited<ReturnType<typeof applyHonestFix>>;
+type PreparedCapture = {
+  mediaType: MediaType;
+  bytes: Buffer;
+  mimeType: string;
+  width: number;
+  height: number;
+  durationMs: number | null;
+  poster: { bytes: Buffer; width: number; height: number } | null;
+  pipelineVersion: string;
+  params: unknown;
+};
+
+function assertUploadSize(original: Buffer, mediaType: MediaType): void {
+  if (mediaType === "video") {
+    if (original.length > VIDEO_MAX_BYTES) throw new ActionError("That video is too large. Keep the clip under 40 MB.", 400);
+    return;
+  }
+  if (original.length > PHOTO_MAX_BYTES) throw new ActionError("That photo is too large. Use one under 8 MB.", 400);
+}
+
+async function prepareCapture(original: Buffer, mimeHint?: string | null): Promise<PreparedCapture> {
+  const detected = detectMediaKind(original, mimeHint);
+  if (detected === "unknown") throw new ActionError("Use a photo or a short video.", 400);
+  assertUploadSize(original, detected);
+  if (detected === "video") {
+    try {
+      const processed = await processCaptureVideo(original, mimeHint);
+      return {
+        mediaType: "video",
+        bytes: processed.bytes,
+        mimeType: "video/mp4",
+        width: processed.width,
+        height: processed.height,
+        durationMs: processed.durationMs,
+        poster: { bytes: processed.poster, width: processed.posterWidth, height: processed.posterHeight },
+        pipelineVersion: processed.params.pipelineVersion,
+        params: processed.params,
+      };
+    } catch (error) {
+      if (error instanceof ActionError) throw error;
+      throw new ActionError("That file is not a video we can use.", 400);
+    }
+  }
   try {
-    processed = await applyHonestFix(original);
+    const processed = await applyHonestFix(original);
+    return {
+      mediaType: "image",
+      bytes: processed.bytes,
+      mimeType: "image/jpeg",
+      width: processed.width,
+      height: processed.height,
+      durationMs: null,
+      poster: null,
+      pipelineVersion: processed.params.pipelineVersion,
+      params: processed.params,
+    };
   } catch {
     throw new ActionError("That file is not a photo we can use.", 400);
   }
+}
+
+async function storeProcessed(
+  tx: Tx,
+  appointment: Detail,
+  captureJobId: string,
+  kind: "before" | "after",
+  prepared: PreparedCapture,
+) {
   await putPhoto(tx, {
     tenantId: appointment.tenantId,
     captureJobId,
     kind,
-    bytes: processed.bytes,
-    mimeType: "image/jpeg",
-    width: processed.width,
-    height: processed.height,
+    bytes: prepared.bytes,
+    mimeType: prepared.mimeType,
+    mediaType: prepared.mediaType,
+    durationMs: prepared.durationMs,
+    width: prepared.width,
+    height: prepared.height,
   });
+  const posterKind: PhotoKind = kind === "before" ? "before_poster" : "after_poster";
+  if (prepared.poster) {
+    await putPhoto(tx, {
+      tenantId: appointment.tenantId,
+      captureJobId,
+      kind: posterKind,
+      bytes: prepared.poster.bytes,
+      mimeType: "image/jpeg",
+      mediaType: "image",
+      width: prepared.poster.width,
+      height: prepared.poster.height,
+    });
+  } else {
+    await retireKinds(tx, captureJobId, [posterKind, "reel"]);
+  }
   await tx.edit.create({
     data: {
       tenantId: appointment.tenantId,
       captureJobId,
       kind,
-      pipelineVersion: processed.params.pipelineVersion,
-      paramsJson: processed.params,
+      pipelineVersion: prepared.pipelineVersion,
+      paramsJson: prepared.params as object,
     },
   });
 }
@@ -318,29 +495,41 @@ export async function startWalkInCapture(session: SessionPayload, input: WalkInI
   });
 }
 
-export async function saveBefore(session: SessionPayload, appointmentId: string, original: Buffer): Promise<CaptureView> {
-  if (original.length > 8 * 1024 * 1024) throw new ActionError("That photo is too large. Use one under 8 MB.", 400);
+export async function saveBefore(
+  session: SessionPayload,
+  appointmentId: string,
+  original: Buffer,
+  mimeHint?: string | null,
+): Promise<CaptureView> {
   const appointment = await requireAppointment(session, appointmentId, true);
   const consent = resolveConsent((appointment.captureJob?.consents ?? []).map((item) => ({ event: item.event, at: item.signedAt })));
   if (consent === "declined" || consent === "withdrawn") {
     throw new ActionError("This visit is closed. Photos stay deleted.", 409);
   }
-  return withTenant(session.tenantId, async (tx) => {
-    const current = await loadDetail(tx, session.tenantId, appointmentId, session.stylistId);
-    if (!current) throw new ActionError("That appointment is not on your book.", 404);
-    const captureJobId = await ensureJob(tx, current);
-    await storeProcessed(tx, current, captureJobId, "before", original);
-    await refreshComposite(tx, session.tenantId, captureJobId);
-    await writeAudit(tx, {
-      tenantId: session.tenantId,
-      actorId: session.stylistId,
-      action: "photo.before",
-      entity: "capture_job",
-      entityId: captureJobId,
-      diff: { pipeline: HONEST_FIX.pipelineVersion },
-    });
-    return setState(tx, captureJobId, current);
-  });
+  const prepared = await prepareCapture(original, mimeHint);
+  const saved = await withTenant(
+    session.tenantId,
+    async (tx) => {
+      const current = await loadDetail(tx, session.tenantId, appointmentId, session.stylistId);
+      if (!current) throw new ActionError("That appointment is not on your book.", 404);
+      const captureJobId = await ensureJob(tx, current);
+      await storeProcessed(tx, current, captureJobId, "before", prepared);
+      await refreshComposite(tx, session.tenantId, captureJobId);
+      await writeAudit(tx, {
+        tenantId: session.tenantId,
+        actorId: session.stylistId,
+        action: prepared.mediaType === "video" ? "video.before" : "photo.before",
+        entity: "capture_job",
+        entityId: captureJobId,
+        diff: { pipeline: prepared.pipelineVersion, mediaType: prepared.mediaType },
+      });
+      return { view: await setState(tx, captureJobId, current), captureJobId };
+    },
+    60_000,
+  );
+  await refreshReel(session.tenantId, saved.captureJobId);
+  const appointmentAfter = await requireAppointment(session, appointmentId, true);
+  return toCaptureView(appointmentAfter);
 }
 
 export async function saveConsent(
@@ -445,30 +634,42 @@ export async function withdrawConsent(session: SessionPayload, appointmentId: st
   });
 }
 
-export async function saveAfter(session: SessionPayload, appointmentId: string, original: Buffer): Promise<CaptureView> {
-  if (original.length > 8 * 1024 * 1024) throw new ActionError("That photo is too large. Use one under 8 MB.", 400);
+export async function saveAfter(
+  session: SessionPayload,
+  appointmentId: string,
+  original: Buffer,
+  mimeHint?: string | null,
+): Promise<CaptureView> {
   const appointment = await requireAppointment(session, appointmentId, true);
   const consent = resolveConsent((appointment.captureJob?.consents ?? []).map((item) => ({ event: item.event, at: item.signedAt })));
   if (consent !== "granted") throw new ActionError("The client needs to sign before the after photo.", 409);
   if (!appointment.captureJob || !live(appointment.captureJob.media, "before")) {
     throw new ActionError("Take the before photo first.", 409);
   }
-  return withTenant(session.tenantId, async (tx) => {
-    const current = await loadDetail(tx, session.tenantId, appointmentId, session.stylistId);
-    if (!current?.captureJob) throw new ActionError("Take the before photo first.", 409);
-    await storeProcessed(tx, current, current.captureJob.id, "after", original);
-    await refreshComposite(tx, session.tenantId, current.captureJob.id);
-    await writeCaptions(tx, current, current.captureJob.id);
-    await writeAudit(tx, {
-      tenantId: session.tenantId,
-      actorId: session.stylistId,
-      action: "photo.after",
-      entity: "capture_job",
-      entityId: current.captureJob.id,
-      diff: { pipeline: HONEST_FIX.pipelineVersion },
-    });
-    return setState(tx, current.captureJob.id, current);
-  });
+  const prepared = await prepareCapture(original, mimeHint);
+  const saved = await withTenant(
+    session.tenantId,
+    async (tx) => {
+      const current = await loadDetail(tx, session.tenantId, appointmentId, session.stylistId);
+      if (!current?.captureJob) throw new ActionError("Take the before photo first.", 409);
+      await storeProcessed(tx, current, current.captureJob.id, "after", prepared);
+      await refreshComposite(tx, session.tenantId, current.captureJob.id);
+      await writeCaptions(tx, current, current.captureJob.id);
+      await writeAudit(tx, {
+        tenantId: session.tenantId,
+        actorId: session.stylistId,
+        action: prepared.mediaType === "video" ? "video.after" : "photo.after",
+        entity: "capture_job",
+        entityId: current.captureJob.id,
+        diff: { pipeline: prepared.pipelineVersion, mediaType: prepared.mediaType },
+      });
+      return { view: await setState(tx, current.captureJob.id, current), captureJobId: current.captureJob.id };
+    },
+    60_000,
+  );
+  await refreshReel(session.tenantId, saved.captureJobId);
+  const appointmentAfter = await requireAppointment(session, appointmentId, true);
+  return toCaptureView(appointmentAfter);
 }
 
 export async function chooseCaption(session: SessionPayload, appointmentId: string, captionId: string, text: string): Promise<CaptureView> {
@@ -537,10 +738,12 @@ export async function recordShare(
   });
 }
 
+export type ReadableMediaKind = "before" | "after" | "composite" | "signature" | "reel" | "before_poster" | "after_poster";
+
 export async function readPhoto(
   session: SessionPayload,
   appointmentId: string,
-  kind: "before" | "after" | "composite" | "signature",
+  kind: ReadableMediaKind,
 ): Promise<{ bytes: Buffer; mimeType: string } | null> {
   const stylistFilter = session.role === "manager" ? null : session.stylistId;
   return withTenant(session.tenantId, async (tx) => {

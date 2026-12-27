@@ -7,6 +7,8 @@ export type CaptionCard = {
   chosen: boolean;
 };
 
+export type CaptureMediaType = "image" | "video";
+
 export type CaptureView = {
   appointmentId: string;
   clientFirstName: string;
@@ -19,6 +21,11 @@ export type CaptureView = {
   beforeVersion: string | null;
   afterVersion: string | null;
   compositeVersion: string | null;
+  beforeMediaType: CaptureMediaType | null;
+  afterMediaType: CaptureMediaType | null;
+  beforePosterVersion: string | null;
+  afterPosterVersion: string | null;
+  reelVersion: string | null;
   variants: CaptionCard[];
   chosenText: string | null;
   shareStatus: string | null;

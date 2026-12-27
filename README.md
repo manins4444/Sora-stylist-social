@@ -1,6 +1,6 @@
 # Salon Sora stylist social
 
-Mobile web app for Salon Sora (Boca Raton, America/New_York, Meevo tenant 102884). A stylist signs in, sees today's appointments, takes a before photo and an after photo with a ghost overlay, collects a signed client consent, picks a caption, and hands the photos to Instagram through the phone's share sheet.
+Mobile web app for Salon Sora (Boca Raton, America/New_York, Meevo tenant 102884). A stylist signs in, sees today's appointments, takes a before shot and an after shot with a ghost overlay, collects a signed client consent, picks a caption, and hands the photos or reel to Instagram through the phone's share sheet. Tap the shutter for a photo, or hold it to record a short video.
 
 Posts go only to the stylist's own Instagram. There is no Instagram Graph API posting, no TikTok, no salon-account posting, and no approval queue. The 15-minute reminder is a Web Push on the installed app, with an in-app Up next list when push is off. No SMS.
 
@@ -8,7 +8,7 @@ Other salons (Avant Garde, for example) can be added later. Every tenant-owned t
 
 ## Stack
 
-Next.js, Prisma, Postgres. Photos go through a storage interface. The MVP implementation stores JPEG bytes in Postgres (`bytea`). That is fine for a pilot and a poor fit for video or a large archive: Neon’s free database is about 512 MB, and each visit keeps a before, an after, and a side-by-side around 1080×1350. Swap `PhotoStorage` in `src/lib/media/storage.ts` for object storage when that limit gets close.
+Next.js, Prisma, Postgres. Photos and short videos go through a storage interface. The MVP implementation stores media bytes in Postgres (`bytea`). That is fine for a pilot and a poor fit for a large archive: Neon’s free database is about 512 MB. Clips are capped at 12 seconds in the camera and 15 seconds on the server, then transcoded to H.264 MP4 with `ffmpeg-static` so Instagram sharing works on iPhone and Android. Swap `PhotoStorage` in `src/lib/media/storage.ts` for object storage when that limit gets close.
 
 ## Local setup
 
@@ -113,11 +113,11 @@ Times without a zone are read as America/New_York.
 1. Seed demo data if needed: `npm run db:seed`.
 2. Sign in as `test` / `2468`. Today should say there are no appointments.
 3. Leave client name and service blank, then tap **Start Before & After**.
-4. Take a before photo.
+4. Take a before photo, or hold the shutter to record a short before video.
 5. Check the release, pick face or back of head, sign, and save consent.
-6. Take the after photo with the faded before overlay.
+6. Take the after shot with the faded before overlay. If the before was a video, the overlay is a still from that clip.
 7. Pick one of the three captions.
-8. Share or download. Confirm the share shows on Manager → Overview.
+8. Share or download. If both shots are videos, the share screen previews a vertical transformation reel. Confirm the share shows on Manager → Overview.
 
 A manager can run the same capture from Manager → Overview. Walk-in visits also appear on Manager → Appointments and in the consent ledger.
 
@@ -145,5 +145,5 @@ Row Level Security policies are in the database migration. Neon’s owner role b
 - Object storage instead of `bytea`, if the pilot outgrows the database.
 - Attorney-approved release and disclosure wording.
 - A restricted database role so RLS applies on Neon.
-- Spanish captions, video, and booking-click attribution.
+- Spanish captions and booking-click attribution.
 - Instagram auto-post, TikTok, salon-account posting, and an approval queue are out of scope on purpose.
