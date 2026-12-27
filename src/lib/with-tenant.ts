@@ -3,13 +3,13 @@ import { prisma } from "@/lib/db";
 
 export type Tx = Prisma.TransactionClient;
 
-export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>, timeoutMs = 20_000): Promise<T> {
   return prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
       return fn(tx);
     },
-    { timeout: 20_000, maxWait: 5_000 },
+    { timeout: timeoutMs, maxWait: 5_000 },
   );
 }
 

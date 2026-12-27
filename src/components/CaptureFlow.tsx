@@ -5,6 +5,7 @@ import { CameraStage } from "@/components/CameraStage";
 import { SignaturePad } from "@/components/SignaturePad";
 import type { CaptureView } from "@/lib/capture/types";
 import { releaseText, type CaptureStep, type Likeness } from "@/lib/consent/policy";
+import { recorderFileName } from "@/lib/media/recorder";
 
 function stepLabel(step: CaptureStep): string {
   switch (step) {
@@ -82,18 +83,18 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
     }
   }
 
-  async function upload(kind: "before" | "after", blob: Blob) {
+  async function upload(kind: "before" | "after", blob: Blob, fileName?: string) {
     setBusy(true);
     setError(null);
     try {
       const body = new FormData();
-      body.set("photo", blob, `${kind}.jpg`);
+      body.set("photo", blob, fileName || recorderFileName(kind, blob.type || "image/jpeg"));
       const response = await fetch(`/api/capture/${view.appointmentId}/${kind}`, { method: "POST", body });
       const data = await readJson(response);
-      if (!response.ok || !data.view) throw new Error(data.error || "Could not save the photo.");
+      if (!response.ok || !data.view) throw new Error(data.error || "Could not save that shot.");
       applyView(data.view);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save the photo.");
+      setError(cause instanceof Error ? cause.message : "Could not save that shot.");
     } finally {
       setBusy(false);
     }
@@ -156,10 +157,18 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
     }
   }
 
-  async function imageBlob(kind: "before" | "after" | "composite", version: string | null) {
+  async function mediaBlob(kind: "before" | "after" | "composite" | "reel", version: string | null) {
     const response = await fetch(`/api/capture/${view.appointmentId}/image/${kind}?v=${version ?? "1"}`);
-    if (!response.ok) throw new Error("Could not load the photo.");
+    if (!response.ok) throw new Error("Could not load that file.");
     return response.blob();
+  }
+
+  function ghostUrl(): string | null {
+    if (view.beforeMediaType === "video" && view.beforePosterVersion) {
+      return `/api/capture/${view.appointmentId}/image/before_poster?v=${view.beforePosterVersion}`;
+    }
+    if (!view.beforeVersion) return null;
+    return `/api/capture/${view.appointmentId}/image/before?v=${view.beforeVersion}`;
   }
 
   async function share() {
@@ -174,34 +183,58 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
     }
     let outcome: "handed_off" | "downloaded" | "cancelled" = "downloaded";
     try {
-      const composite = await imageBlob("composite", view.compositeVersion);
-      const before = await imageBlob("before", view.beforeVersion);
-      const after = await imageBlob("after", view.afterVersion);
-      const files = [
-        new File([composite], "before-after.jpg", { type: "image/jpeg" }),
-        new File([before], "before.jpg", { type: "image/jpeg" }),
-        new File([after], "after.jpg", { type: "image/jpeg" }),
-      ];
-      if (navigator.canShare?.({ files })) {
-        try {
-          await navigator.share({ files, title: "Before and after", text: caption });
-          outcome = "handed_off";
-        } catch (cause) {
-          if (cause instanceof DOMException && cause.name === "AbortError") {
-            outcome = "cancelled";
-          } else {
-            download(composite, "before-after.jpg");
-            setFallback(true);
-            outcome = "downloaded";
+      if (view.reelVersion) {
+        const reel = await mediaBlob("reel", view.reelVersion);
+        const files = [new File([reel], "transformation-reel.mp4", { type: "video/mp4" })];
+        if (navigator.canShare?.({ files })) {
+          try {
+            await navigator.share({ files, title: "Before and after", text: caption });
+            outcome = "handed_off";
+          } catch (cause) {
+            if (cause instanceof DOMException && cause.name === "AbortError") {
+              outcome = "cancelled";
+            } else {
+              download(reel, "transformation-reel.mp4");
+              setFallback(true);
+              outcome = "downloaded";
+            }
           }
+        } else {
+          download(reel, "transformation-reel.mp4");
+          setFallback(true);
+          outcome = "downloaded";
         }
       } else {
-        download(composite, "before-after.jpg");
-        setFallback(true);
-        outcome = "downloaded";
+        const composite = await mediaBlob("composite", view.compositeVersion);
+        const mixed = view.beforeMediaType === "video" || view.afterMediaType === "video";
+        const files = mixed
+          ? [new File([composite], "before-after.jpg", { type: "image/jpeg" })]
+          : [
+              new File([composite], "before-after.jpg", { type: "image/jpeg" }),
+              new File([await mediaBlob("before", view.beforeVersion)], "before.jpg", { type: "image/jpeg" }),
+              new File([await mediaBlob("after", view.afterVersion)], "after.jpg", { type: "image/jpeg" }),
+            ];
+        if (navigator.canShare?.({ files })) {
+          try {
+            await navigator.share({ files, title: "Before and after", text: caption });
+            outcome = "handed_off";
+          } catch (cause) {
+            if (cause instanceof DOMException && cause.name === "AbortError") {
+              outcome = "cancelled";
+            } else {
+              download(composite, "before-after.jpg");
+              setFallback(true);
+              outcome = "downloaded";
+            }
+          }
+        } else {
+          download(composite, "before-after.jpg");
+          setFallback(true);
+          outcome = "downloaded";
+        }
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not prepare the photos.");
+      setError(cause instanceof Error ? cause.message : "Could not prepare the share.");
       setBusy(false);
       return;
     }
@@ -221,8 +254,8 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
     }
   }
 
-  async function downloadKind(kind: "before" | "after" | "composite", version: string | null, name: string) {
-    const blob = await imageBlob(kind, version);
+  async function downloadKind(kind: "before" | "after" | "composite" | "reel", version: string | null, name: string) {
+    const blob = await mediaBlob(kind, version);
     download(blob, name);
   }
 
@@ -245,7 +278,12 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
       ) : null}
 
       {step === "before" ? (
-        <CameraStage shutterLabel="Take before photo" ghostUrl={null} busy={busy} onCapture={(blob) => upload("before", blob)} />
+        <CameraStage
+          shutterLabel="Take before photo"
+          ghostUrl={null}
+          busy={busy}
+          onCapture={(blob, fileName) => upload("before", blob, fileName)}
+        />
       ) : null}
 
       {step === "consent" ? (
@@ -295,12 +333,12 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
 
       {step === "after" ? (
         <section>
-          <p>Line up the same chair, distance, and angle with the faded photo.</p>
+          <p>Line up the same chair, distance, and angle with the faded before shot.</p>
           <CameraStage
             shutterLabel="Take after photo"
-            ghostUrl={`/api/capture/${view.appointmentId}/image/before?v=${view.beforeVersion ?? "1"}`}
+            ghostUrl={ghostUrl()}
             busy={busy}
-            onCapture={(blob) => upload("after", blob)}
+            onCapture={(blob, fileName) => upload("after", blob, fileName)}
           />
         </section>
       ) : null}
@@ -336,7 +374,14 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
 
       {step === "share" || step === "shared" ? (
         <section className="stack">
-          {view.compositeVersion ? (
+          {view.reelVersion ? (
+            <video
+              className="reel-preview"
+              controls
+              playsInline
+              src={`/api/capture/${view.appointmentId}/image/reel?v=${view.reelVersion}`}
+            />
+          ) : view.compositeVersion ? (
             <img
               className="side-by-side"
               alt="Before and after side by side"
@@ -344,16 +389,31 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
             />
           ) : null}
           <p>{view.chosenText}</p>
-          {view.honestEdit ? <p className="ok">Same lighting fix on both photos. No beauty filter.</p> : null}
+          {view.honestEdit ? <p className="ok">Same lighting fix on both shots. No beauty filter.</p> : null}
           {view.manualTakedown ? (
             <p className="error">Consent was withdrawn. Delete the Instagram post by hand. This app cannot remove it.</p>
           ) : null}
           {copied ? <p className="ok">Caption copied. Instagram needs you to paste it.</p> : null}
-          {fallback ? <p>Your browser saved the side-by-side photo. Paste the caption into Instagram.</p> : null}
+          {fallback ? (
+            <p>
+              {view.reelVersion
+                ? "Your browser saved the reel. Paste the caption into Instagram."
+                : "Your browser saved the side-by-side photo. Paste the caption into Instagram."}
+            </p>
+          ) : null}
           {step === "shared" ? <p className="ok">This share was logged.</p> : null}
           {step === "share" && !view.manualTakedown ? (
             <button className="btn" type="button" disabled={busy} onClick={share}>
               Share to Instagram
+            </button>
+          ) : null}
+          {view.reelVersion ? (
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={() => downloadKind("reel", view.reelVersion, "transformation-reel.mp4")}
+            >
+              Download the reel
             </button>
           ) : null}
           <button
@@ -363,10 +423,20 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
           >
             Download the side-by-side
           </button>
-          <button className="btn btn-secondary" type="button" onClick={() => downloadKind("before", view.beforeVersion, "before.jpg")}>
+          <button
+            className="btn btn-secondary"
+            type="button"
+            onClick={() =>
+              downloadKind("before", view.beforeVersion, view.beforeMediaType === "video" ? "before.mp4" : "before.jpg")
+            }
+          >
             Download before
           </button>
-          <button className="btn btn-secondary" type="button" onClick={() => downloadKind("after", view.afterVersion, "after.jpg")}>
+          <button
+            className="btn btn-secondary"
+            type="button"
+            onClick={() => downloadKind("after", view.afterVersion, view.afterMediaType === "video" ? "after.mp4" : "after.jpg")}
+          >
             Download after
           </button>
         </section>

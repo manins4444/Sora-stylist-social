@@ -1,0 +1,12 @@
+export const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
+export const VIDEO_MAX_BYTES = 40 * 1024 * 1024;
+export const VIDEO_MAX_MS = 15_000;
+export const VIDEO_CAPTURE_MAX_MS = 12_000;
+export const HOLD_TO_RECORD_MS = 250;
+export const REEL_WIDTH = 1080;
+export const REEL_HEIGHT = 1920;
+export const REEL_FPS = 30;
+export const REEL_CROSSFADE_SEC = 0.7;
+export const REEL_ENDING_SEC = 3;
+export const CLIP_WIDTH = 1080;
+export const CLIP_HEIGHT = 1350;

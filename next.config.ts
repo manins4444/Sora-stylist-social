@@ -2,7 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ["sharp", "bcryptjs", "xlsx", "web-push"],
+  serverExternalPackages: ["sharp", "bcryptjs", "xlsx", "web-push", "ffmpeg-static", "ffprobe-static"],
+  experimental: {
+    middlewareClientMaxBodySize: "45mb",
+  },
   async headers() {
     return [
       {

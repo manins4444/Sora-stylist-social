@@ -2,10 +2,10 @@ export const RELEASE_VERSION = "release-v1";
 
 export function releaseText(salonName: string): string {
   return [
-    `${salonName} would like to post before-and-after photos of this visit on the stylist's own Instagram account.`,
-    "The photos show the stylist's work. This app does not post them to a salon account.",
-    "The client can decline. If they decline, the photos are deleted and nothing is shared.",
-    "The client can later ask the salon to stop using the photos. Posts already on other phones cannot be recalled.",
+    `${salonName} would like to post before-and-after photos or videos of this visit on the stylist's own Instagram account.`,
+    "The photos and videos show the stylist's work. This app does not post them to a salon account.",
+    "The client can decline. If they decline, the photos and videos are deleted and nothing is shared.",
+    "The client can later ask the salon to stop using the photos and videos. Posts already on other phones cannot be recalled.",
     "The client's name is not written into the caption.",
   ].join(" ");
 }
