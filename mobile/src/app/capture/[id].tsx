@@ -219,6 +219,13 @@ export default function CaptureScreen() {
     return captionWithContact(view.chosenText ?? captionText, { ...view.contact, cta: view.look?.cta });
   }
 
+  function screenCaption() {
+    const bookingUrl = view?.contact?.bookingUrl;
+    let text = postCaption();
+    if (bookingUrl) text = text.replaceAll(bookingUrl, "").replace(/Book Now:\s*/g, "");
+    return captionPreview(text);
+  }
+
   async function shareOne(platform: "facebook" | "instagram" | "tiktok") {
     if (!view) return "cancelled" as const;
     const caption = postCaption();
@@ -383,12 +390,20 @@ export default function CaptureScreen() {
           <Text style={styles.back}>Today</Text>
         </Pressable>
         <Eyebrow>{stepLabel(step)}</Eyebrow>
-        <Text style={styles.title}>
-          {view.clientFirstName}
-          {"\n"}
-          {view.serviceName}
-        </Text>
-        <Muted>{view.timeLabel}</Muted>
+        {step === "share" || step === "shared" ? (
+          <Text style={styles.shareTitle}>
+            {view.clientFirstName} · {view.serviceName}
+          </Text>
+        ) : (
+          <>
+            <Text style={styles.title}>
+              {view.clientFirstName}
+              {"\n"}
+              {view.serviceName}
+            </Text>
+            <Muted>{view.timeLabel}</Muted>
+          </>
+        )}
         {error ? <ErrorText>{error}</ErrorText> : null}
 
         {step === "before" || step === "consent" || step === "after" ? (
@@ -464,44 +479,54 @@ export default function CaptureScreen() {
 
         {step === "share" || step === "shared" ? (
           <View style={styles.stack}>
-            <Text style={styles.h2}>Ready to share</Text>
-            <Muted>The app already picked the picture and the words. Slide to post.</Muted>
             {sliderOpen && beforeUri && afterUri ? <CompareSlider beforeUri={beforeUri} afterUri={afterUri} /> : null}
             {!sliderOpen && reelUri ? <ReelPreview uri={reelUri} /> : null}
             {!sliderOpen && !reelUri && compositeUri ? (
-              <Image source={{ uri: compositeUri }} style={[styles.side, { aspectRatio: previewAspect(view.look?.shape) }]} resizeMode="contain" />
+              <Image
+                source={{ uri: compositeUri }}
+                style={[styles.side, styles.shareSide, { aspectRatio: previewAspect(view.look?.shape) }]}
+                resizeMode="contain"
+              />
             ) : null}
             {view.manualTakedown ? (
               <ErrorText>Consent was withdrawn. Delete the post by hand. This app cannot remove it.</ErrorText>
             ) : null}
             {!view.manualTakedown ? (
-              <View style={styles.stack}>
-                {(["facebook", "instagram", "tiktok"] as const).map((platform) => (
-                  <Pressable
-                    key={platform}
-                    style={styles.check}
-                    onPress={() => setChecked((current) => ({ ...current, [platform]: !current[platform] }))}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: checked[platform] }}
-                  >
-                    <View style={[styles.box, checked[platform] ? styles.boxOn : null]} />
-                    <Text style={styles.choiceLabel}>
-                      {platform === "facebook" ? "Facebook" : platform === "instagram" ? "Instagram" : "TikTok"}
-                      {connected[platform] ? "" : " · share from this phone"}
-                    </Text>
-                  </Pressable>
-                ))}
+              <View style={styles.shareControls}>
+                <View style={styles.checkRow}>
+                  {(["facebook", "instagram", "tiktok"] as const).map((platform) => (
+                    <Pressable
+                      key={platform}
+                      style={styles.check}
+                      onPress={() => setChecked((current) => ({ ...current, [platform]: !current[platform] }))}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: checked[platform] }}
+                      accessibilityLabel={platform === "facebook" ? "Facebook" : platform === "instagram" ? "Instagram" : "TikTok"}
+                    >
+                      <View style={[styles.box, checked[platform] ? styles.boxOn : null]}>
+                        {checked[platform] ? <Text style={styles.checkMark}>✓</Text> : null}
+                      </View>
+                      <Text style={styles.checkLabel}>
+                        {platform === "facebook" ? "Facebook" : platform === "instagram" ? "Instagram" : "TikTok"}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {(["facebook", "instagram", "tiktok"] as const).some((platform) => checked[platform] && !connected[platform]) ? (
+                  <Text style={styles.shareHint}>Accounts that are not connected will open this phone’s share sheet.</Text>
+                ) : null}
                 <SlideToPost disabled={busy} onPost={() => void postChecked()} />
               </View>
             ) : null}
-            <Text style={styles.captionPreview} numberOfLines={3}>
-              {captionPreview(postCaption())}
+            <Text style={styles.captionPreview} numberOfLines={4}>
+              {screenCaption()}
             </Text>
             {view.contact ? (
               <View>
                 <Text style={styles.captionPreview}>{view.contact.salonName}</Text>
                 <Text style={styles.captionPreview}>{view.contact.phone}</Text>
-                <Text style={styles.captionPreview}>Book Now: {view.contact.bookingUrl}</Text>
+                <Text style={styles.captionPreview}>Book Now with {view.contact.stylistName || "your stylist"}</Text>
+                <Text style={styles.captionPreview}>{view.look?.cta || "Contact me to learn more."}</Text>
               </View>
             ) : null}
             {copied ? <Text style={styles.ok}>The words were copied. Paste them if the other app asks.</Text> : null}
@@ -558,6 +583,7 @@ const styles = StyleSheet.create({
   content: { padding: 20, paddingBottom: 48, gap: 8 },
   back: { fontWeight: "800", minHeight: 44, textAlignVertical: "center", color: colors.ink },
   title: { fontSize: 34, lineHeight: 36, fontWeight: "600", color: colors.ink },
+  shareTitle: { fontSize: 22, lineHeight: 26, fontWeight: "700", color: colors.ink },
   lead: { marginVertical: 8, color: colors.ink },
   stack: { gap: 10, marginTop: 8 },
   release: { backgroundColor: "#faf6f1", borderRadius: 16, padding: 12, color: colors.ink, lineHeight: 22 },
@@ -565,9 +591,23 @@ const styles = StyleSheet.create({
   choiceLabel: { fontWeight: "700", color: colors.ink, flex: 1 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.line },
   radioOn: { borderColor: colors.accent, backgroundColor: colors.accent },
-  check: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  box: { width: 28, height: 28, borderRadius: 6, borderWidth: 2, borderColor: colors.line, backgroundColor: colors.white },
-  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  shareControls: { gap: 8 },
+  checkRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  check: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, flex: 1 },
+  box: {
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  boxOn: { backgroundColor: colors.white, borderColor: colors.accent },
+  checkMark: { color: colors.accent, fontSize: 20, fontWeight: "800", lineHeight: 22 },
+  checkLabel: { fontWeight: "700", color: colors.ink, fontSize: 14 },
+  shareHint: { color: colors.ink, fontSize: 14, lineHeight: 18 },
   card: {
     backgroundColor: colors.paper,
     borderWidth: 1,
@@ -598,6 +638,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
   },
   side: { width: "100%", borderRadius: 18, backgroundColor: "#111" },
+  shareSide: { maxHeight: 280, alignSelf: "center" },
   ok: { color: colors.good, fontWeight: "800" },
   h2: { fontSize: 24, fontWeight: "600" },
   hiddenCamera: { height: 0, overflow: "hidden", opacity: 0 },

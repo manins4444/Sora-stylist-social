@@ -6,7 +6,7 @@ import { PhotoDrag } from "@/components/PhotoDrag";
 import { Button, Muted } from "@/components/ui";
 import { clampOffset, LAYOUT_CHOICES, LOOK_CHOICES, SHAPE_CHOICES } from "@/lib/look";
 import { CTA_CHOICES } from "@/lib/cta";
-import { SHARE_OPTIONS, shareOption, type ShareOptionId } from "@/lib/share-options";
+import { SHARE_GROUPS, shareGroup, shareOption, type ShareGroupId, type ShareOptionId } from "@/lib/share-options";
 import { colors, radius } from "@/theme";
 
 export function ShareTools({
@@ -45,6 +45,7 @@ export function ShareTools({
   onRemember: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [group, setGroup] = useState<ShareGroupId | null>(null);
   const [picked, setPicked] = useState<ShareOptionId | null>(null);
   const [help, setHelp] = useState<string | null>(null);
   const [helpKey, setHelpKey] = useState(0);
@@ -55,8 +56,20 @@ export function ShareTools({
     return () => clearTimeout(timer);
   }, [help, helpKey]);
 
+  function openGroup(id: ShareGroupId) {
+    const next = shareGroup(id);
+    setHelp(next.help);
+    setHelpKey((value) => value + 1);
+    if (next.options.length === 1) {
+      choose(next.options[0]!);
+      return;
+    }
+    setGroup(id);
+  }
+
   function choose(id: ShareOptionId) {
     setOpen(false);
+    setGroup(null);
     setPicked(id);
     setHelp(shareOption(id).help);
     setHelpKey((value) => value + 1);
@@ -73,14 +86,33 @@ export function ShareTools({
 
   return (
     <View style={styles.wrap}>
-      <Pressable style={styles.picker} onPress={() => setOpen((value) => !value)} accessibilityRole="button">
+      <Pressable
+        style={styles.picker}
+        onPress={() => {
+          setOpen((value) => !value);
+          setGroup(null);
+        }}
+        accessibilityRole="button"
+      >
         <Text style={styles.pickerLabel}>{open ? "Close" : "Change something"}</Text>
       </Pressable>
-      {open ? (
+      {open && !group ? (
         <View style={styles.list}>
-          {SHARE_OPTIONS.map((option) => (
-            <Pressable key={option.id} style={styles.item} onPress={() => choose(option.id)}>
-              <Text style={styles.itemLabel}>{option.label}</Text>
+          {SHARE_GROUPS.map((item) => (
+            <Pressable key={item.id} style={styles.item} onPress={() => openGroup(item.id)}>
+              <Text style={styles.itemLabel}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {open && group ? (
+        <View style={styles.list}>
+          <Pressable style={styles.item} onPress={() => setGroup(null)}>
+            <Text style={styles.itemLabel}>Back</Text>
+          </Pressable>
+          {shareGroup(group).options.map((id) => (
+            <Pressable key={id} style={styles.item} onPress={() => choose(id)}>
+              <Text style={styles.itemLabel}>{shareOption(id).label}</Text>
             </Pressable>
           ))}
         </View>

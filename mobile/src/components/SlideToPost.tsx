@@ -15,12 +15,12 @@ export function SlideToPost({ disabled, onPost }: { disabled?: boolean; onPost: 
         start.current = offset;
       },
       onPanResponderMove: (_event, gesture) => {
-        const next = Math.max(0, Math.min(width.current - 64, start.current + gesture.dx));
+        const next = Math.max(0, Math.min(width.current - 60, start.current + gesture.dx));
         setOffset(next);
       },
       onPanResponderRelease: (_event, gesture) => {
-        const next = Math.max(0, Math.min(width.current - 64, start.current + gesture.dx));
-        if (next > (width.current - 64) * 0.82) {
+        const next = Math.max(0, Math.min(width.current - 60, start.current + gesture.dx));
+        if (next > (width.current - 60) * 0.82) {
           setOffset(0);
           onPost();
           return;
@@ -53,22 +53,23 @@ export function SlideToPost({ disabled, onPost }: { disabled?: boolean; onPost: 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Post now"
+        accessibilityHint="Posts to the checked accounts."
         disabled={disabled}
         onPress={() => {
           if (!disabled) onPost();
         }}
-        style={styles.alt}
+        style={styles.srOnly}
       >
-        <Text style={styles.altLabel}>Post now</Text>
+        <Text>Post now</Text>
       </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 8 },
+  wrap: { gap: 0 },
   track: {
-    minHeight: 72,
+    minHeight: 64,
     borderRadius: 999,
     backgroundColor: colors.accent,
     justifyContent: "center",
@@ -82,16 +83,15 @@ const styles = StyleSheet.create({
   },
   thumb: {
     position: "absolute",
-    left: 6,
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    left: 4,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
   },
   thumbLabel: { color: colors.accent, fontWeight: "800" },
   disabled: { opacity: 0.45 },
-  alt: { minHeight: 48, alignItems: "center", justifyContent: "center" },
-  altLabel: { color: colors.accent, fontWeight: "800", fontSize: 16 },
+  srOnly: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" },
 });

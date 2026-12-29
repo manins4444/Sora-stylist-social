@@ -31,7 +31,7 @@ export function stepLabel(step: CaptureStep): string {
 export function captionPreview(text: string | null | undefined): string {
   const clean = (text ?? "").replace(/\s+/g, " ").trim();
   if (!clean) return "Caption ready.";
-  return clean.length > 90 ? `${clean.slice(0, 87).trim()}…` : clean;
+  return clean.length > 140 ? `${clean.slice(0, 137).trim()}…` : clean;
 }
 
 export function captionStyleName(style: string): string {

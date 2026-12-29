@@ -43,7 +43,7 @@ export type CaptureView = {
     cta: string;
   };
   output: "picture" | "video";
-  contact: { salonName: string; phone: string; phoneTel: string; bookingUrl: string };
+  contact: { salonName: string; phone: string; phoneTel: string; bookingUrl: string; stylistName: string };
 };
 
 export class ActionError extends Error {

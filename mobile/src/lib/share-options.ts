@@ -29,10 +29,19 @@ export type ShareOptionId =
   | "connections"
   | "tiktokHelp";
 
+export type ShareGroupId = "words" | "look" | "size" | "position" | "save";
+
 export type ShareOption = {
   id: ShareOptionId;
   label: string;
   help: string;
+};
+
+export type ShareGroup = {
+  id: ShareGroupId;
+  label: string;
+  help: string;
+  options: ShareOptionId[];
 };
 
 export const SHARE_OPTIONS: ShareOption[] = [
@@ -67,8 +76,47 @@ export const SHARE_OPTIONS: ShareOption[] = [
   { id: "tiktokHelp", label: "I need a TikTok account", help: "This opens a short guide for making a TikTok account." },
 ];
 
+export const SHARE_GROUPS: ShareGroup[] = [
+  {
+    id: "words",
+    label: "Words",
+    help: "Change the post words, the closing line, or the Before and After labels.",
+    options: ["caption", "cta", "labels", "words", "wordStyle", "wordPlace"],
+  },
+  {
+    id: "look",
+    label: "Look",
+    help: "Change the style, line, background, light, or whether this is a picture or a short video.",
+    options: ["look", "divider", "background", "salonName", "light", "quality", "pictureOrVideo", "videoChange", "videoLength", "remember", "undo", "reset"],
+  },
+  {
+    id: "size",
+    label: "Size",
+    help: "This changes whether the picture is tall, square, or wide.",
+    options: ["shape"],
+  },
+  {
+    id: "position",
+    label: "Photo position",
+    help: "Move, zoom, swap, or compare the two photos.",
+    options: ["layout", "moveBefore", "moveAfter", "zoom", "swap", "compare"],
+  },
+  {
+    id: "save",
+    label: "Save or send a link",
+    help: "Save a copy, copy a private link, or connect an account.",
+    options: ["save", "privateLink", "connections", "tiktokHelp"],
+  },
+];
+
 export function shareOption(id: ShareOptionId): ShareOption {
   const found = SHARE_OPTIONS.find((option) => option.id === id);
   if (!found) return SHARE_OPTIONS[0]!;
+  return found;
+}
+
+export function shareGroup(id: ShareGroupId): ShareGroup {
+  const found = SHARE_GROUPS.find((group) => group.id === id);
+  if (!found) return SHARE_GROUPS[0]!;
   return found;
 }

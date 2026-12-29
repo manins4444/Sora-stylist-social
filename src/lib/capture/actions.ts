@@ -155,6 +155,7 @@ export function toCaptureView(appointment: Detail): CaptureView {
       phone: SALON.phone,
       phoneTel: SALON.phoneTel,
       bookingUrl: stylistBookingUrl(appointment.stylist.bookingUrl, SALON.bookingUrl),
+      stylistName: appointment.stylist.displayName,
     },
   };
 }
@@ -492,6 +493,7 @@ async function withContact(tenantId: string, appointment: Detail): Promise<Captu
       phone: SALON.phone,
       phoneTel: SALON.phoneTel,
       bookingUrl: stylistBookingUrl(appointment.stylist.bookingUrl, tenant?.bookingUrl),
+      stylistName: appointment.stylist.displayName,
     },
   };
 }
