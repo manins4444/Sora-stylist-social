@@ -59,6 +59,7 @@ describe("Meevo CSV and Excel import", () => {
     const connector = new MeevoApiConnector({});
     const status = await connector.connect();
     expect(status.ok).toBe(false);
-    await expect(connector.listAppointments({ from: new Date(), to: new Date() })).rejects.toThrow(/CSV|XLSX/i);
+    expect(status.message).toMatch(/Meevo|report/i);
+    await expect(connector.listAppointments({ from: new Date(), to: new Date() })).rejects.toThrow(/report|configured/i);
   });
 });

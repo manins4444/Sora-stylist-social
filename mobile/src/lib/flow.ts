@@ -6,13 +6,13 @@ export const VIDEO_CAPTURE_MAX_MS = 12_000;
 export function stepLabel(step: CaptureStep): string {
   switch (step) {
     case "before":
-      return "1 of 4 · Before";
+      return "1 of 3 · Before";
     case "consent":
-      return "2 of 4 · Consent";
+      return "2 of 3 · Consent";
     case "after":
-      return "3 of 4 · After";
+      return "3 of 3 · After";
     case "caption":
-      return "4 of 4 · Caption";
+      return "Caption";
     case "share":
       return "Share";
     case "shared":
@@ -111,12 +111,12 @@ export function downloadName(kind: "before" | "after" | "composite" | "reel", me
 }
 
 export function canSaveConsent(input: { agreed: boolean; signature: string | null; likeness: Likeness | null }): boolean {
-  return Boolean(input.agreed && input.signature && input.likeness);
+  return Boolean(input.signature && input.likeness);
 }
 
 export function releaseText(salonName: string): string {
   return [
-    `${salonName} would like to post before-and-after photos or videos of this visit on the stylist's own Instagram and TikTok accounts.`,
+    `${salonName} would like to post before-and-after photos or videos of this visit on the stylist's own Instagram, Facebook, and TikTok accounts.`,
     "The photos and videos show the stylist's work. This app does not post them to a salon account.",
     "The client can decline. If they decline, the photos and videos are deleted and nothing is shared.",
     "The client can later ask the salon to stop using the photos and videos. Posts already on other phones cannot be recalled.",

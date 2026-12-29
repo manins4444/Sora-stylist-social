@@ -13,7 +13,7 @@ export async function signOAuthState(input: { stylistId: string; tenantId: strin
 export async function readOAuthState(token: string): Promise<{ stylistId: string; tenantId: string; platform: SocialPlatform } | null> {
   try {
     const { payload } = await jwtVerify(token, secret());
-    if (payload.platform !== "instagram" && payload.platform !== "tiktok") return null;
+    if (payload.platform !== "instagram" && payload.platform !== "tiktok" && payload.platform !== "facebook") return null;
     if (typeof payload.stylistId !== "string" || typeof payload.tenantId !== "string") return null;
     return { stylistId: payload.stylistId, tenantId: payload.tenantId, platform: payload.platform };
   } catch {

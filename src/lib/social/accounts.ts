@@ -2,10 +2,10 @@ import { decryptString, encryptString } from "@/lib/crypto";
 import { withTenant } from "@/lib/with-tenant";
 import type { SessionPayload } from "@/lib/session-token";
 
-export type SocialPlatform = "instagram" | "tiktok";
+export type SocialPlatform = "instagram" | "tiktok" | "facebook";
 
 export function isSocialPlatform(value: string): value is SocialPlatform {
-  return value === "instagram" || value === "tiktok";
+  return value === "instagram" || value === "tiktok" || value === "facebook";
 }
 
 export async function saveSocialAccount(

@@ -1,4 +1,4 @@
-import { appUrl, instagramConfigured, tiktokConfigured } from "@/lib/social/config";
+import { appUrl, facebookConfigured, instagramConfigured, tiktokConfigured } from "@/lib/social/config";
 import { signPublicMedia } from "@/lib/social/oauth-state";
 import type { SocialPlatform } from "@/lib/social/accounts";
 
@@ -154,6 +154,30 @@ export async function publishTikTok(input: {
   const postId = await waitForTikTok(input.accessToken, body.data.publish_id);
   if (!postId) return { mode: "handoff", platform: "tiktok", reason: "TikTok could not finish this picture." };
   return { mode: "posted", platform: "tiktok", platformPostId: postId };
+}
+
+export async function publishFacebook(input: {
+  accessToken: string;
+  pageId: string;
+  caption: string;
+  mediaUrl: string;
+  video: boolean;
+}): Promise<PublishResult> {
+  if (!facebookConfigured()) return { mode: "handoff", platform: "facebook", reason: "Facebook posting is not approved yet." };
+  const endpoint = input.video
+    ? `https://graph.facebook.com/${IG_VERSION}/${input.pageId}/videos`
+    : `https://graph.facebook.com/${IG_VERSION}/${input.pageId}/photos`;
+  const body = new URLSearchParams({
+    access_token: input.accessToken,
+    ...(input.video ? { file_url: input.mediaUrl, description: input.caption } : { url: input.mediaUrl, caption: input.caption }),
+  });
+  const response = await fetch(endpoint, { method: "POST", body });
+  const data = (await response.json()) as { id?: string; post_id?: string; error?: { message?: string } };
+  const postId = data.post_id ?? data.id;
+  if (!response.ok || !postId) {
+    return { mode: "handoff", platform: "facebook", reason: data.error?.message || "Facebook could not take this post." };
+  }
+  return { mode: "posted", platform: "facebook", platformPostId: postId };
 }
 
 export async function fetchInstagramEngagement(accessToken: string, mediaId: string) {

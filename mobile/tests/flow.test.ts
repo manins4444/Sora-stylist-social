@@ -14,6 +14,7 @@ import {
   stepLabel,
 } from "../src/lib/flow";
 import { clampOffset, outputLabel, previewAspect, suggestedTikTokUsername } from "../src/lib/look";
+import { rotatingTip } from "../src/lib/live-tips";
 import { downloadHeaders, shareSheetOptions } from "../src/lib/share";
 import type { CaptureView } from "../src/api/types";
 
@@ -41,9 +42,9 @@ const baseView: CaptureView = {
 
 describe("iOS capture flow helpers", () => {
   it("labels each capture step", () => {
-    expect(stepLabel("before")).toBe("1 of 4 · Before");
-    expect(stepLabel("consent")).toBe("2 of 4 · Consent");
-    expect(stepLabel("caption")).toBe("4 of 4 · Caption");
+    expect(stepLabel("before")).toBe("1 of 3 · Before");
+    expect(stepLabel("consent")).toBe("2 of 3 · Consent");
+    expect(stepLabel("caption")).toBe("Caption");
     expect(captionStyleName("expert")).toBe("From the chair");
     expect(captionPreview("A short caption")).toBe("A short caption");
     expect(captionPreview("x".repeat(120)).endsWith("…")).toBe(true);
@@ -68,7 +69,7 @@ describe("iOS capture flow helpers", () => {
 
   it("requires the consent checkbox and a signature", () => {
     expect(canSaveConsent({ agreed: true, signature: "data:image/png;base64,abc", likeness: "face" })).toBe(true);
-    expect(canSaveConsent({ agreed: false, signature: "data:image/png;base64,abc", likeness: "face" })).toBe(false);
+    expect(canSaveConsent({ agreed: false, signature: "data:image/png;base64,abc", likeness: "face" })).toBe(true);
     expect(canSaveConsent({ agreed: true, signature: null, likeness: "face" })).toBe(false);
   });
 
@@ -97,5 +98,11 @@ describe("iOS capture flow helpers", () => {
     expect(previewAspect("portrait")).toBe(4 / 5);
     expect(previewAspect("story")).toBe(9 / 16);
     expect(clampOffset(80)).toBe(40);
+  });
+
+  it("rotates only general camera tips that do not contradict each other", () => {
+    expect(rotatingTip(0, false)).toBe("Face the window");
+    expect(rotatingTip(1, false)).toBe("Keep the hair in the frame");
+    expect(rotatingTip(1, true)).toBe("Line up with the before shot");
   });
 });

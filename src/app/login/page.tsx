@@ -1,12 +1,18 @@
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/LoginForm";
+import { readOnboarding } from "@/lib/onboarding/profile";
 import { getSession } from "@/lib/session";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const session = await getSession();
   const next = (await searchParams).next;
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
-  if (session) redirect(safeNext ?? (session.role === "manager" ? "/admin" : "/today"));
+  if (session) {
+    if (session.role !== "manager") {
+      if (!(await readOnboarding(session)).onboarded) redirect("/onboarding");
+    }
+    redirect(safeNext ?? (session.role === "manager" ? "/admin" : "/today"));
+  }
   const showHints = process.env.NODE_ENV !== "production" && process.env.DEMO_HINTS !== "false";
   return (
     <main className="app-narrow">

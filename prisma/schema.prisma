@@ -38,6 +38,7 @@ model Tenant {
   socialAccounts    SocialAccount[]
   appNotices        AppNotice[]
   weeklyReports     WeeklyReport[]
+  dayNudges         DayNudge[]
 }
 
 model Location {
@@ -70,6 +71,9 @@ model Stylist {
   notifyPhoneEnc String @default("")
   weeklyOptOut Boolean @default(false)
   defaultLookJson Json @default("{}")
+  onboardedAt DateTime?
+  dailyCaptureGoal Int @default(2)
+  dailyPostGoal Int @default(1)
 
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   location          Location           @relation(fields: [locationId], references: [id])
@@ -81,6 +85,7 @@ model Stylist {
   socialAccounts    SocialAccount[]
   appNotices        AppNotice[]
   weeklyReports     WeeklyReport[]
+  dayNudges         DayNudge[]
 
   @@unique([tenantId, staffCode])
   @@index([tenantId])
@@ -93,6 +98,7 @@ model Service {
   category    String  @default("hair")
   isVisual    Boolean @default(true)
   leadMinutes Int     @default(15)
+  ticketCents Int     @default(0)
 
   tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   appointments Appointment[]
@@ -368,6 +374,25 @@ model WeeklyReport {
 
   @@unique([stylistId, weekStart])
   @@index([tenantId, weekStart])
+}
+
+model DayNudge {
+  id                         String    @id @default(uuid()) @db.Uuid
+  tenantId                   String    @db.Uuid
+  stylistId                  String    @db.Uuid
+  dayKey                     String
+  recommendedAppointmentId   String    @default("")
+  payloadJson                Json
+  noticeSentAt               DateTime?
+  messageSentAt              DateTime?
+  pushSentAt                 DateTime?
+  createdAt                  DateTime  @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stylist Stylist @relation(fields: [stylistId], references: [id], onDelete: Cascade)
+
+  @@unique([stylistId, dayKey])
+  @@index([tenantId, dayKey])
 }
 
 model AuditLog {

@@ -2,9 +2,15 @@
 
 import { useState } from "react";
 
-export function WalkInCapture({ services = [] }: { services?: string[] }) {
-  const [clientFirstName, setClientFirstName] = useState("");
-  const [serviceName, setServiceName] = useState("");
+export function WalkInCapture({
+  services = [],
+  currentVisit = null,
+}: {
+  services?: string[];
+  currentVisit?: { appointmentId: string; clientFirstName: string; serviceName: string } | null;
+}) {
+  const [clientFirstName, setClientFirstName] = useState(currentVisit?.clientFirstName ?? "");
+  const [serviceName, setServiceName] = useState(currentVisit?.serviceName ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const listId = "walk-in-services";
@@ -13,6 +19,10 @@ export function WalkInCapture({ services = [] }: { services?: string[] }) {
     setBusy(true);
     setError(null);
     try {
+      if (currentVisit && clientFirstName === currentVisit.clientFirstName && serviceName === currentVisit.serviceName) {
+        window.location.href = `/capture/${currentVisit.appointmentId}`;
+        return;
+      }
       const response = await fetch("/api/capture/walk-in", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -29,9 +39,13 @@ export function WalkInCapture({ services = [] }: { services?: string[] }) {
 
   return (
     <section className="card card-hot walk-in">
-      <p className="eyebrow">No appointment needed</p>
+      <p className="eyebrow">{currentVisit ? "On the book now" : "No appointment needed"}</p>
       <h2>Start Before & After</h2>
-      <p className="muted">Walk-in, unbooked visit, or a quick test. Leave the fields blank to start right away.</p>
+      <p className="muted">
+        {currentVisit
+          ? `${currentVisit.clientFirstName} is booked for ${currentVisit.serviceName}. The name and service are filled in.`
+          : "Walk-in, unbooked visit, or a quick test. Leave the fields blank to start right away."}
+      </p>
       <div className="stack">
         <label>
           Client first name

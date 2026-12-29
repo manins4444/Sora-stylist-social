@@ -65,7 +65,8 @@ describe.skipIf(!hasDb)("video before and after flow", () => {
 
     await saveConsent(session, started.appointmentId, { likeness: "face", signaturePng: await signaturePng() });
     const afterAfter = await saveAfter(session, started.appointmentId, await video("0xd8c2a4"), "video/mp4");
-    expect(afterAfter.step).toBe("caption");
+    expect(afterAfter.step).toBe("share");
+    expect(afterAfter.chosenText).toBeTruthy();
     expect(afterAfter.afterMediaType).toBe("video");
     expect(afterAfter.compositeVersion).toBeTruthy();
     expect(afterAfter.reelVersion).toBeTruthy();

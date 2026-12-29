@@ -2,8 +2,13 @@ import bcrypt from "bcryptjs";
 import { SALON, DEFAULT_SETTINGS } from "@/lib/salon";
 import { DEMO_SERVICES, DEMO_STAFF, demoAppointments } from "@/lib/demo/schedule";
 import { saveAppointment } from "@/lib/booking/persist";
+import { estimatedTicketCents } from "@/lib/reports/recommend";
 import { prisma } from "@/lib/db";
 import { withTenant } from "@/lib/with-tenant";
+
+function ticketFor(serviceName: string): number {
+  return estimatedTicketCents(serviceName, 0);
+}
 
 export async function ensureDemoData(now = new Date()): Promise<{ tenantId: string }> {
   const tenant = await prisma.tenant.upsert({
@@ -37,8 +42,8 @@ export async function ensureDemoData(now = new Date()): Promise<{ tenantId: stri
     for (const serviceName of DEMO_SERVICES) {
       await tx.service.upsert({
         where: { tenantId_name: { tenantId: tenant.id, name: serviceName } },
-        create: { tenantId: tenant.id, name: serviceName, isVisual: true, leadMinutes: 15 },
-        update: { isVisual: true },
+        create: { tenantId: tenant.id, name: serviceName, isVisual: true, leadMinutes: 15, ticketCents: ticketFor(serviceName) },
+        update: { isVisual: true, ticketCents: ticketFor(serviceName) },
       });
     }
     for (const staff of DEMO_STAFF) {
@@ -56,6 +61,7 @@ export async function ensureDemoData(now = new Date()): Promise<{ tenantId: stri
             pinHash: await bcrypt.hash(staff.pin, 10),
             role: staff.role,
             active: true,
+            onboardedAt: new Date(),
           },
         });
       } else {

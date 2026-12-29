@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { LogoutButton } from "@/components/LogoutButton";
 import { PushOptIn } from "@/components/PushOptIn";
 import { WalkInCapture } from "@/components/WalkInCapture";
+import { readOnboarding } from "@/lib/onboarding/profile";
 import { getSession } from "@/lib/session";
 import { appointmentActionLabel, loadTodayBook } from "@/lib/today/book";
 
@@ -12,6 +13,7 @@ export default async function TodayPage() {
   const session = await getSession();
   if (!session) redirect("/login");
   if (session.role === "manager") redirect("/admin");
+  if (!(await readOnboarding(session)).onboarded) redirect("/onboarding");
   const book = await loadTodayBook(session);
 
   return (
@@ -28,7 +30,19 @@ export default async function TodayPage() {
       <p>
         <Link href="/dashboard">Your posts</Link>
       </p>
-      <WalkInCapture services={book.services} />
+      {book.shareReminder ? (
+        <section className="card card-hot">
+          <h2>{book.shareReminder.title}</h2>
+          <p>{book.shareReminder.body}</p>
+          <a className="btn" href={`/capture/${book.shareReminder.appointmentId}`}>
+            Open this before and after
+          </a>
+        </section>
+      ) : null}
+      <WalkInCapture services={book.services} currentVisit={book.currentVisit} />
+      <p>
+        <Link href="/settings">Settings</Link>
+      </p>
       <PushOptIn />
       <section>
         <h2>Up next</h2>

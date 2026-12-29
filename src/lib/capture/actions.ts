@@ -359,7 +359,7 @@ async function writeCaptions(tx: Tx, appointment: Detail, captureJobId: string):
       text: draft.text,
       model: draft.model,
       promptVersion: draft.promptVersion,
-      chosen: false,
+      chosen: drafts.indexOf(draft) === 0,
     })),
   });
 }

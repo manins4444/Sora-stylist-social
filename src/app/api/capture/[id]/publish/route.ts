@@ -2,9 +2,39 @@ import { actionFailed, authed, isSession } from "@/lib/api";
 import { getCaptureView, recordShare } from "@/lib/capture/actions";
 import { jsonError } from "@/lib/http";
 import { readSocialAccount, isSocialPlatform, type SocialPlatform } from "@/lib/social/accounts";
-import { publicMediaUrl, publishInstagram, publishTikTok } from "@/lib/social/publish";
+import { publicMediaUrl, publishFacebook, publishInstagram, publishTikTok } from "@/lib/social/publish";
 import { ensureFreshAccount } from "@/lib/social/tokens";
 import { withTenant } from "@/lib/with-tenant";
+
+function channelFor(platform: SocialPlatform): string {
+  switch (platform) {
+    case "instagram":
+      return "instagram_api";
+    case "tiktok":
+      return "tiktok_api";
+    case "facebook":
+      return "facebook_api";
+    default: {
+      const neverPlatform: never = platform;
+      return neverPlatform;
+    }
+  }
+}
+
+function labelFor(platform: SocialPlatform): string {
+  switch (platform) {
+    case "instagram":
+      return "Instagram";
+    case "tiktok":
+      return "TikTok";
+    case "facebook":
+      return "Facebook";
+    default: {
+      const neverPlatform: never = platform;
+      return neverPlatform;
+    }
+  }
+}
 
 async function publishOne(
   session: Parameters<typeof readSocialAccount>[0],
@@ -15,24 +45,39 @@ async function publishOne(
 ) {
   const stored = await readSocialAccount(session, platform);
   if (!stored) {
-    return { mode: "handoff" as const, platform, reason: `Connect ${platform === "tiktok" ? "TikTok" : "Instagram"} first, or share from this phone.` };
+    return { mode: "handoff" as const, platform, reason: `Connect ${labelFor(platform)} first, or share from this phone.` };
   }
   const account = await ensureFreshAccount(session, stored);
   const mediaUrl = await publicMediaUrl(session.tenantId, appointmentId, video ? "reel" : "composite");
-  return platform === "instagram"
-    ? publishInstagram({
+  switch (platform) {
+    case "instagram":
+      return publishInstagram({
         accessToken: account.accessToken,
         igUserId: account.platformUserId,
         caption,
         mediaUrl,
         video,
-      })
-    : publishTikTok({
+      });
+    case "tiktok":
+      return publishTikTok({
         accessToken: account.accessToken,
         caption,
         mediaUrl,
         video,
       });
+    case "facebook":
+      return publishFacebook({
+        accessToken: account.accessToken,
+        pageId: account.platformUserId,
+        caption,
+        mediaUrl,
+        video,
+      });
+    default: {
+      const neverPlatform: never = platform;
+      return neverPlatform;
+    }
+  }
 }
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -41,8 +86,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!isSession(session)) return session;
     const body = (await request.json()) as { platform?: string };
     const platforms: SocialPlatform[] =
-      body.platform === "both" ? ["instagram", "tiktok"] : body.platform && isSocialPlatform(body.platform) ? [body.platform] : [];
-    if (platforms.length === 0) return jsonError("Choose Instagram, TikTok, or both.", 400);
+      body.platform === "both" || body.platform === "connected"
+        ? (["instagram", "tiktok", "facebook"] as SocialPlatform[])
+        : body.platform && isSocialPlatform(body.platform)
+          ? [body.platform]
+          : [];
+    if (platforms.length === 0) return jsonError("Choose Instagram, TikTok, Facebook, or the connected accounts.", 400);
     const { id } = await context.params;
     const view = await getCaptureView(session, id);
     if (view.consent !== "granted") return jsonError("A signed client consent is required before anything can be shared.", 403);
@@ -50,11 +99,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const video = view.output === "video" && Boolean(view.reelVersion);
     const results = [];
     let latest = view;
+    const connectedOnly = body.platform === "both" || body.platform === "connected";
     for (const platform of platforms) {
+      if (connectedOnly && !(await readSocialAccount(session, platform))) continue;
       const result = await publishOne(session, id, platform, view.chosenText, video);
       results.push(result);
       if (result.mode === "posted") {
-        latest = await recordShare(session, id, "handed_off", platform === "tiktok" ? "tiktok_api" : "instagram_api");
+        latest = await recordShare(session, id, "handed_off", channelFor(platform));
         const job = await withTenant(session.tenantId, (tx) =>
           tx.appointment.findFirst({
             where: { id, tenantId: session.tenantId, stylistId: session.stylistId },
@@ -64,13 +115,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         if (job?.captureJob) {
           await withTenant(session.tenantId, (tx) =>
             tx.post.updateMany({
-              where: { captureJobId: job.captureJob!.id, channel: platform === "tiktok" ? "tiktok_api" : "instagram_api" },
+              where: { captureJobId: job.captureJob!.id, channel: channelFor(platform) },
               data: { platformPostId: result.platformPostId },
             }),
           );
         }
       }
     }
+    if (results.length === 0) return Response.json({ mode: "handoff", reason: "Connect an account first, or share from this phone.", results });
     if (results.every((item) => item.mode === "posted")) {
       return Response.json({ mode: "posted", view: latest, results });
     }

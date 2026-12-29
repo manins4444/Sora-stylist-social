@@ -15,8 +15,8 @@ export default function IndexScreen() {
         return;
       }
       try {
-        await fetchSession();
-        if (!cancelled) router.replace("/today");
+        const session = await fetchSession();
+        if (!cancelled) router.replace(session.needsOnboarding ? "/onboarding" : "/today");
       } catch {
         await clearSession();
         if (!cancelled) router.replace("/login");

@@ -45,6 +45,14 @@ export default function TodayScreen() {
     setStarting(true);
     setError(null);
     try {
+      const current = book?.currentVisit;
+      const typedName = clientFirstName.trim();
+      const typedService = serviceName.trim();
+      if (current && (!typedName || typedName === current.clientFirstName) && (!typedService || typedService === current.serviceName)) {
+        router.push(`/capture/${current.appointmentId}`);
+        setStarting(false);
+        return;
+      }
       const view = await startWalkIn({ clientFirstName, serviceName });
       router.push(`/capture/${view.appointmentId}`);
     } catch (cause) {
@@ -68,7 +76,19 @@ export default function TodayScreen() {
         <Eyebrow>Salon Sora</Eyebrow>
         <Title>Today</Title>
         {book ? <Muted>{book.stylistName}</Muted> : null}
+        {book?.currentVisit ? (
+          <Muted>
+            {book.currentVisit.clientFirstName} is booked for {book.currentVisit.serviceName}. Start uses that visit.
+          </Muted>
+        ) : null}
 
+        {book?.shareReminder ? (
+          <View style={styles.hot}>
+            <Text style={styles.strong}>{book.shareReminder.title}</Text>
+            <Text>{book.shareReminder.body}</Text>
+            <Button label="Open this before and after" onPress={() => router.push(`/capture/${book.shareReminder!.appointmentId}`)} />
+          </View>
+        ) : null}
         <Button label={starting ? "Starting…" : "Start Before & After"} disabled={starting} onPress={() => void start()} />
         <Pressable onPress={() => setDetailsOpen((open) => !open)} style={styles.link}>
           <Text style={styles.linkText}>{detailsOpen ? "Hide name and service" : "Add a client name or service"}</Text>

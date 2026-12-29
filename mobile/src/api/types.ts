@@ -4,6 +4,7 @@ export type SessionInfo = {
   name: string;
   staffCode: string;
   role: SessionRole;
+  needsOnboarding?: boolean;
 };
 
 export type CaptionCard = {
@@ -64,8 +65,11 @@ export type CaptureView = {
 export type SocialStatus = {
   instagramReady: boolean;
   tiktokReady: boolean;
+  facebookReady: boolean;
   instagram: { platform: string; username: string } | null;
   tiktok: { platform: string; username: string } | null;
+  facebook: { platform: string; username: string } | null;
+  meevo: { connected: boolean; ready: boolean; message: string };
   suggestedTikTokUsername: string;
 };
 
@@ -79,7 +83,7 @@ export type DashboardReport = {
   engagementReady: boolean;
   tips: string[];
   comparedWithSalon: boolean;
-  notices: { id: string; title: string; body: string; createdAt: string }[];
+  notices: { id: string; title: string; body: string; href?: string; createdAt: string }[];
   notifyChannel: string;
   weeklyOptOut: boolean;
   hasEmail: boolean;
@@ -106,6 +110,8 @@ export type TodayBook = {
   services: string[];
   upcoming: TodayCard[];
   appointments: TodayCard[];
+  currentVisit: { appointmentId: string; clientFirstName: string; serviceName: string } | null;
+  shareReminder: { appointmentId: string; title: string; body: string } | null;
 };
 
 export type CapturedMedia = {

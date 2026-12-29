@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { fetchDashboard, saveDashboardPreferences } from "@/api/client";
 import type { DashboardReport } from "@/api/types";
@@ -67,10 +67,18 @@ export default function DashboardScreen() {
             )}
           </View>
         ) : null}
-        {report?.notices[0] ? (
+        {(report?.notices.find((notice) => notice.href?.startsWith("/capture/")) ?? report?.notices[0]) ? (
           <View style={styles.card}>
-            <Text style={styles.h2}>{report.notices[0].title}</Text>
-            <Text>{report.notices[0].body}</Text>
+            <Text style={styles.h2}>{(report?.notices.find((notice) => notice.href?.startsWith("/capture/")) ?? report?.notices[0])!.title}</Text>
+            <Text>{(report?.notices.find((notice) => notice.href?.startsWith("/capture/")) ?? report?.notices[0])!.body}</Text>
+            {(report?.notices.find((notice) => notice.href?.startsWith("/capture/")) ?? report?.notices[0])!.href?.startsWith("/capture/") ? (
+              <Button
+                label="Open this before and after"
+                onPress={() =>
+                  router.push((report?.notices.find((notice) => notice.href?.startsWith("/capture/")) ?? report?.notices[0])!.href as `/capture/${string}`)
+                }
+              />
+            ) : null}
           </View>
         ) : null}
         <View style={styles.card}>

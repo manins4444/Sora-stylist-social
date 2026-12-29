@@ -74,6 +74,12 @@ The weekly report uses the same secret:
 curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://YOUR_APP/api/cron/weekly
 ```
 
+Near the end of the salon day, the same secret runs the posting reminder. It sends once per stylist per day, stays in dry-run unless `NOTIFY_DRY_RUN=false` in production, and only recommends a capture the client has signed for:
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://YOUR_APP/api/cron/end-of-day
+```
+
 ## Render
 
 `render.yaml` is a free web service. Create a Neon database and set the env vars below in the Render dashboard. Do not commit real values.
@@ -105,6 +111,8 @@ Then set each stylist’s PIN in Manager → Stylists. Turn `DEMO_TOOLS` off.
 | `DEMO_HINTS` | no | `false` in production so the login screen does not show demo PINs |
 | `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` | no | Meta app for Instagram Login and Content Publishing. Empty keeps the share-sheet fallback |
 | `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | no | TikTok developer app for Login Kit and Content Posting. Empty keeps the share-sheet fallback |
+| `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | no | Meta app for Facebook Login and Page posting. Empty keeps the share-sheet fallback |
+| `MEEVO_APP_ID` / `MEEVO_APP_SECRET` / `MEEVO_TENANT_ID` / `MEEVO_LOCATION_ID` | no | Official Meevo Public API credentials from Millennium Systems. Empty keeps CSV/XLSX import |
 | `NOTIFY_DRY_RUN` | no | Keep `true` until production email or SMS is ready. Tests never send |
 | `RESEND_API_KEY` / `EMAIL_FROM` | no | Weekly email through Resend |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM` | no | Weekly text through Twilio |
@@ -115,7 +123,7 @@ Manager → Import. CSV or XLSX. A title row above the headers is fine. Expected
 
 Only the first name is stored, encrypted. A full name in the client column is cut to the first word. Unknown stylists are skipped. Unknown services are created. Sample file: `samples/meevo-appointments.sample.csv` (fictional).
 
-The Meevo API adapter in `src/lib/booking/connector.ts` is a stub. It does not call Meevo. Use the report import until API access exists.
+Meevo's official Public API uses an App ID and App Secret from Millennium Systems, not a stylist password. There is no stylist OAuth. When those server credentials are set, the app reads today's appointments and remembers that salon connection. Until then, use the report import. The app never stores a Meevo password.
 
 Times without a zone are read as America/New_York.
 
@@ -167,7 +175,7 @@ Do not submit this app to the App Store from this repository. A TestFlight build
 
 ## Left for later
 
-- Live Meevo API (webhooks, DDS). The stub is ready to replace.
+- Meevo webhooks and Daily Data Stream, after Millennium Systems entitles the salon. Read-only appointment sync is ready when the official credentials exist.
 - A second tenant for Avant Garde. The schema already has `tenantId`.
 - Object storage instead of `bytea`, if the pilot outgrows the database.
 - Attorney-approved release and disclosure wording.

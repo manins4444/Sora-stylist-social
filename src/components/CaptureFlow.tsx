@@ -10,13 +10,13 @@ import { recorderFileName } from "@/lib/media/recorder";
 function stepLabel(step: CaptureStep): string {
   switch (step) {
     case "before":
-      return "1 of 4 · Before";
+      return "1 of 3 · Before";
     case "consent":
-      return "2 of 4 · Consent";
+      return "2 of 3 · Consent";
     case "after":
-      return "3 of 4 · After";
+      return "3 of 3 · After";
     case "caption":
-      return "4 of 4 · Caption";
+      return "Caption";
     case "share":
       return "Share";
     case "shared":
@@ -279,13 +279,16 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
         </p>
       ) : null}
 
-      {step === "before" ? (
-        <CameraStage
-          shutterLabel="Take before photo"
-          ghostUrl={null}
-          busy={busy}
-          onCapture={(blob, fileName) => upload("before", blob, fileName)}
-        />
+      {step === "before" || step === "consent" || step === "after" ? (
+        <div hidden={step === "consent"}>
+          {step === "after" ? <p>Line up the same chair, distance, and angle with the faded before shot.</p> : null}
+          <CameraStage
+            shutterLabel={step === "after" ? "Take after photo" : "Take before photo"}
+            ghostUrl={step === "after" ? ghostUrl() : null}
+            busy={busy}
+            onCapture={(blob, fileName) => upload(step === "after" ? "after" : "before", blob, fileName)}
+          />
+        </div>
       ) : null}
 
       {step === "consent" ? (
@@ -304,13 +307,17 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
             />
             Back of the head only
           </label>
-          <label className="check">
-            <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
-            <span>The client has read this and agrees.</span>
-          </label>
           <SignaturePad onChange={setSignature} />
-          <button className="btn" type="button" disabled={!agreed || !signature || busy} onClick={saveConsent}>
-            Save consent
+          <button
+            className="btn"
+            type="button"
+            disabled={!signature || busy}
+            onClick={() => {
+              setAgreed(true);
+              saveConsent();
+            }}
+          >
+            Client agrees
           </button>
           {confirmDecline ? (
             <div className="card stack">
@@ -333,17 +340,7 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
         </section>
       ) : null}
 
-      {step === "after" ? (
-        <section>
-          <p>Line up the same chair, distance, and angle with the faded before shot.</p>
-          <CameraStage
-            shutterLabel="Take after photo"
-            ghostUrl={ghostUrl()}
-            busy={busy}
-            onCapture={(blob, fileName) => upload("after", blob, fileName)}
-          />
-        </section>
-      ) : null}
+      {null}
 
       {step === "caption" ? (
         <section className="stack">
@@ -391,6 +388,9 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
             />
           ) : null}
           <p>{view.chosenText}</p>
+          <button className="btn btn-secondary" type="button" onClick={() => setOverride("caption")}>
+            Change caption
+          </button>
           {view.honestEdit ? <p className="ok">Same lighting fix on both shots. No beauty filter.</p> : null}
           {view.manualTakedown ? (
             <p className="error">Consent was withdrawn. Delete the Instagram post by hand. This app cannot remove it.</p>

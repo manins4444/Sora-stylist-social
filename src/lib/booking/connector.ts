@@ -1,4 +1,5 @@
 import type { ParsedAppointment } from "@/lib/booking/csv-import";
+import { listMeevoAppointments, meevoConfig, meevoRequirements } from "@/lib/booking/meevo";
 
 export type CanonicalAppointment = {
   externalId: string;
@@ -34,27 +35,26 @@ export class CsvReportConnector implements BookingConnector {
 }
 
 /**
- * Meevo's public API is not connected. Credentials, the subscriber agreement,
- * and webhook permission are still outstanding. CSV import is the live path.
+ * Read-only Meevo Public API. Credentials come from the salon server, never from a stylist password.
+ * CSV import stays available when the official App ID is not issued yet.
  */
 export class MeevoApiConnector implements BookingConnector {
   readonly provider = "meevo";
 
-  constructor(
-    private readonly creds: { clientId?: string; clientSecret?: string; tenantId?: string; locationId?: string } = {},
-  ) {}
-
   async connect(): Promise<ConnectionStatus> {
-    if (!this.creds.clientId || !this.creds.clientSecret) {
-      return { ok: false, message: "Meevo API credentials are not configured." };
+    const config = meevoConfig();
+    if (!config) return { ok: false, message: meevoRequirements() };
+    try {
+      await listMeevoAppointments(config, new Date(), new Date(Date.now() + 60_000));
+      return { ok: true, message: "Meevo appointments are connected. This connection is read-only." };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : "Meevo could not be reached." };
     }
-    return {
-      ok: false,
-      message: "Meevo API adapter is a stub. Import a Meevo appointment report (CSV or XLSX) until API access is approved.",
-    };
   }
 
-  async listAppointments(): Promise<CanonicalAppointment[]> {
-    throw new Error("Meevo API adapter is not implemented. Import a Meevo appointment report (CSV or XLSX) instead.");
+  async listAppointments(args: { from: Date; to: Date }): Promise<CanonicalAppointment[]> {
+    const config = meevoConfig();
+    if (!config) throw new Error("Meevo API credentials are not configured. Import a Meevo appointment report instead.");
+    return listMeevoAppointments(config, args.from, args.to);
   }
 }
