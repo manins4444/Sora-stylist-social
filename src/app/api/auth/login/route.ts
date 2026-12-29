@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { SALON } from "@/lib/salon";
 import { evaluateLockout, failuresInWindow, LOGIN_WINDOW_MS } from "@/lib/auth/rate-limit";
 import { isValidPin, normalizeStaffCode } from "@/lib/auth/pin";
-import { assertSameOrigin, clientIp, jsonError } from "@/lib/http";
+import { assertSameOrigin, clientIp, jsonError, loginIssuesToken } from "@/lib/http";
 import { prisma } from "@/lib/db";
 import { cookieSecure, SESSION_COOKIE, signSession } from "@/lib/session-token";
 import { withTenant } from "@/lib/with-tenant";
@@ -18,13 +18,13 @@ async function dummyPinHash(): Promise<string> {
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
+    await assertSameOrigin(request);
   } catch {
     return jsonError("That request was blocked.", 403);
   }
-  let body: { staffCode?: string; pin?: string };
+  let body: { staffCode?: string; pin?: string; issueToken?: unknown };
   try {
-    body = (await request.json()) as { staffCode?: string; pin?: string };
+    body = (await request.json()) as { staffCode?: string; pin?: string; issueToken?: unknown };
   } catch {
     return jsonError("Enter your staff code and PIN.", 400);
   }
@@ -89,5 +89,17 @@ export async function POST(request: Request) {
     path: "/",
     maxAge: 60 * 60 * 12,
   });
-  return Response.json({ redirect: stylist.role === "manager" ? "/admin" : "/today" });
+  const redirect = stylist.role === "manager" ? "/admin" : "/today";
+  if (!loginIssuesToken(body)) {
+    return Response.json({ redirect });
+  }
+  return Response.json({
+    redirect,
+    token,
+    session: {
+      name: stylist.displayName,
+      staffCode: stylist.staffCode,
+      role: stylist.role === "manager" ? "manager" : "stylist",
+    },
+  });
 }

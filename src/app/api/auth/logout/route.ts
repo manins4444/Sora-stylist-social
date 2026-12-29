@@ -4,7 +4,7 @@ import { cookieSecure, SESSION_COOKIE } from "@/lib/session-token";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
+    await assertSameOrigin(request);
   } catch {
     return jsonError("That request was blocked.", 403);
   }

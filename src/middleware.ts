@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { requestSessionToken } from "@/lib/auth/request-session";
 import { readSessionToken, SESSION_COOKIE } from "@/lib/session-token";
 
 export async function middleware(request: NextRequest) {
@@ -19,7 +20,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const token = requestSessionToken(request) ?? request.cookies.get(SESSION_COOKIE)?.value ?? null;
   const session = token ? await readSessionToken(token) : null;
   if (!session) {
     if (pathname.startsWith("/api/")) {

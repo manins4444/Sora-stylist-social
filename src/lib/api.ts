@@ -1,4 +1,5 @@
 import { ActionError } from "@/lib/capture/types";
+import { readSessionFromRequest } from "@/lib/auth/request-session";
 import { assertSameOrigin, jsonError } from "@/lib/http";
 import { getSession } from "@/lib/session";
 import type { SessionPayload, SessionRole } from "@/lib/session-token";
@@ -6,11 +7,11 @@ import { withTenant } from "@/lib/with-tenant";
 
 export async function authed(request: Request, role?: SessionRole): Promise<SessionPayload | Response> {
   try {
-    assertSameOrigin(request);
+    await assertSameOrigin(request);
   } catch {
     return jsonError("That request was blocked.", 403);
   }
-  const session = await getSession();
+  const session = (await readSessionFromRequest(request)) ?? (await getSession());
   if (!session) return jsonError("Sign in required.", 401);
   if (role && session.role !== role) {
     return jsonError(role === "manager" ? "Managers only." : "Only a stylist can do that.", 403);
