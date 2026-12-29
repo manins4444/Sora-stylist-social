@@ -27,6 +27,7 @@ import { Button, ErrorText, Eyebrow, Muted } from "@/components/ui";
 import { downloadMedia } from "@/lib/files";
 import {
   canSaveConsent,
+  captionPreview,
   captionStyleName,
   downloadName,
   ghostKind,
@@ -63,6 +64,7 @@ export default function CaptureScreen() {
   const [sliderOpen, setSliderOpen] = useState(false);
   const [shareStep, setShareStep] = useState<"instagram" | "tiktok">("instagram");
   const [shareNote, setShareNote] = useState<string | null>(null);
+  const [captionOpen, setCaptionOpen] = useState(false);
   const [bothConnected, setBothConnected] = useState(false);
   const [beforeLabel, setBeforeLabel] = useState("Before");
   const [afterLabel, setAfterLabel] = useState("After");
@@ -391,14 +393,9 @@ export default function CaptureScreen() {
             {!sliderOpen && !reelUri && compositeUri ? (
               <Image source={{ uri: compositeUri }} style={[styles.side, { aspectRatio: previewAspect(view.look?.shape) }]} resizeMode="contain" />
             ) : null}
-            <Text>{view.chosenText}</Text>
-            {view.honestEdit ? <Text style={styles.ok}>Same lighting fix on both shots. No beauty filter.</Text> : null}
             {view.manualTakedown ? (
               <ErrorText>Consent was withdrawn. Delete the post by hand. This app cannot remove it.</ErrorText>
             ) : null}
-            {copied ? <Text style={styles.ok}>Caption copied. Paste it if the other app asks.</Text> : null}
-            {shareNote ? <Text style={styles.ok}>{shareNote}</Text> : null}
-            {step === "shared" && shareStep === "instagram" ? <Text style={styles.ok}>This share was logged.</Text> : null}
             {!view.manualTakedown && shareStep === "instagram" && bothConnected ? (
               <Button label="Post to Instagram and TikTok" disabled={busy} onPress={() => void shareTo("both")} />
             ) : null}
@@ -408,6 +405,12 @@ export default function CaptureScreen() {
             {!view.manualTakedown && shareStep === "tiktok" ? (
               <Button label="Now send to TikTok" disabled={busy} onPress={() => void shareTo("tiktok")} />
             ) : null}
+            <Text numberOfLines={captionOpen ? undefined : 2}>{captionOpen ? view.chosenText : captionPreview(view.chosenText)}</Text>
+            <Button label={captionOpen ? "Hide full caption" : "Show full caption"} kind="ghost" onPress={() => setCaptionOpen((open) => !open)} />
+            {view.honestEdit ? <Text style={styles.ok}>Same lighting fix on both shots. No beauty filter.</Text> : null}
+            {copied ? <Text style={styles.ok}>Caption copied. Paste it if the other app asks.</Text> : null}
+            {shareNote ? <Text style={styles.ok}>{shareNote}</Text> : null}
+            {step === "shared" && shareStep === "instagram" ? <Text style={styles.ok}>This share was logged.</Text> : null}
             {shareStep === "tiktok" ? (
               <Button label="I need a TikTok account" kind="secondary" onPress={() => router.push("/tiktok-setup")} />
             ) : null}
@@ -415,16 +418,38 @@ export default function CaptureScreen() {
             {moreOpen ? (
               <View style={styles.card}>
                 <Text style={styles.h2}>Look</Text>
+                <Muted>
+                  Now using {LOOK_CHOICES.find((choice) => choice.id === view.look?.template)?.label ?? "Classic"} and{" "}
+                  {SHAPE_CHOICES.find((choice) => choice.id === view.look?.shape)?.label ?? "Tall post"}.
+                </Muted>
                 {LOOK_CHOICES.map((choice) => (
-                  <Button key={choice.id} label={`${choice.label} · ${choice.plain}`} kind="secondary" onPress={() => void changeLook({ template: choice.id })} />
+                  <Button
+                    key={choice.id}
+                    label={`${choice.label} · ${choice.plain}`}
+                    kind="secondary"
+                    selected={view.look?.template === choice.id}
+                    onPress={() => void changeLook({ template: choice.id })}
+                  />
                 ))}
                 <Text style={styles.h2}>Shape</Text>
                 {SHAPE_CHOICES.map((choice) => (
-                  <Button key={choice.id} label={choice.label} kind="secondary" onPress={() => void changeLook({ shape: choice.id })} />
+                  <Button
+                    key={choice.id}
+                    label={choice.label}
+                    kind="secondary"
+                    selected={view.look?.shape === choice.id}
+                    onPress={() => void changeLook({ shape: choice.id })}
+                  />
                 ))}
                 <Text style={styles.h2}>Layout</Text>
                 {LAYOUT_CHOICES.map((choice) => (
-                  <Button key={choice.id} label={choice.label} kind="secondary" onPress={() => void changeLook({ layout: choice.id })} />
+                  <Button
+                    key={choice.id}
+                    label={choice.label}
+                    kind="secondary"
+                    selected={view.look?.layout === choice.id}
+                    onPress={() => void changeLook({ layout: choice.id })}
+                  />
                 ))}
                 <Button label={view.look?.labels === false ? "Show Before and After words" : "Hide Before and After words"} kind="secondary" onPress={() => void changeLook({ labels: view.look?.labels === false })} />
                 <TextInput value={beforeLabel} onChangeText={setBeforeLabel} placeholder="Before" style={styles.textarea} />

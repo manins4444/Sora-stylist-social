@@ -1,9 +1,10 @@
 import { useCallback, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { fetchDashboard, saveDashboardPreferences } from "@/api/client";
 import type { DashboardReport } from "@/api/types";
+import { TabBar } from "@/components/TabBar";
 import { Button, ErrorText, Eyebrow, Field, Muted, Title } from "@/components/ui";
 import { colors, radius } from "@/theme";
 
@@ -48,9 +49,8 @@ export default function DashboardScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Button label="Today" kind="ghost" onPress={() => router.replace("/today")} />
         <Eyebrow>Your posts</Eyebrow>
-        <Title>This week</Title>
+        <Title>My posts</Title>
         <Muted>A simple look at what you posted and how those posts are doing.</Muted>
         {error ? <ErrorText>{error}</ErrorText> : null}
         {report ? (
@@ -91,6 +91,7 @@ export default function DashboardScreen() {
           {saved ? <Text style={styles.ok}>Saved.</Text> : null}
         </View>
       </ScrollView>
+      <TabBar current="posts" />
     </SafeAreaView>
   );
 }

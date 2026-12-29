@@ -39,26 +39,32 @@ export function Button({
   onPress,
   disabled,
   kind = "primary",
+  selected,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   kind?: "primary" | "secondary" | "danger" | "ghost";
+  selected?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityState={{ selected: Boolean(selected) }}
       style={({ pressed }) => [
         styles.button,
         kind === "secondary" || kind === "ghost" ? styles.buttonSecondary : null,
         kind === "danger" ? styles.buttonDanger : null,
         kind === "ghost" ? styles.buttonGhost : null,
+        selected ? styles.buttonSelected : null,
         disabled ? styles.disabled : null,
         pressed ? styles.pressed : null,
       ]}
     >
-      <Text style={[styles.buttonLabel, kind !== "primary" && kind !== "danger" ? styles.buttonLabelDark : null]}>{label}</Text>
+      <Text style={[styles.buttonLabel, kind !== "primary" && kind !== "danger" && !selected ? styles.buttonLabelDark : null]}>
+        {selected ? `Selected · ${label}` : label}
+      </Text>
     </Pressable>
   );
 }
@@ -125,6 +131,10 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
     borderWidth: 1.5,
     borderColor: colors.line,
+  },
+  buttonSelected: {
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   buttonDanger: {
     backgroundColor: "#6b2a2a",
