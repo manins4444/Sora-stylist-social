@@ -36,7 +36,7 @@ export default async function StylistsPage() {
                 <td>{stylist.igHandle ? `@${stylist.igHandle}` : ""}</td>
                 <td>{stylist.role}</td>
                 <td>
-                  <StylistRowActions id={stylist.id} active={stylist.active} />
+                  <StylistRowActions id={stylist.id} active={stylist.active} bookingUrl={stylist.bookingUrl} />
                 </td>
               </tr>
             ))}

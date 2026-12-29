@@ -19,6 +19,7 @@ const context: CaptionContext = {
   serviceNames: ["Full Balayage"],
   city: SALON.city,
   bookingLink: SALON.bookingUrl,
+  salonPhone: SALON.phone,
   editDisclosure: SALON.disclosure,
   hashtagPool: [...SALON.hashtags],
   bannedWords: [...SALON.bannedWords],
@@ -39,6 +40,8 @@ describe("caption generator", () => {
       expect(draft.text).toContain("@hairbyalicia");
       expect(draft.text).toContain("Full Balayage");
       expect(draft.text).toContain(SALON.bookingUrl);
+      expect(draft.text).toContain(SALON.phone);
+      expect(draft.text).toContain("Book Now:");
       expect(draft.text).toContain(SALON.disclosure);
       expect(draft.text).not.toMatch(/\bMaya\b/);
       expect(draft.text.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0).toBeLessThanOrEqual(5);
@@ -46,16 +49,16 @@ describe("caption generator", () => {
   });
 
   it("rejects client names, extra hashtags, missing disclosure, banned claims, and emoji", () => {
-    expect(validateCaption(`Love this for Maya\n${SALON.disclosure}\nBook: ${SALON.bookingUrl}`, context, ["Maya"]).ok).toBe(
+    expect(validateCaption(`Love this for Maya\n${SALON.disclosure}\n${SALON.name}\n${SALON.phone}\nBook Now: ${SALON.bookingUrl}`, context, ["Maya"]).ok).toBe(
       false,
     );
-    const tooMany = `${context.editDisclosure}\nBook: ${context.bookingLink}\n@hairbyalicia #SalonSora #BocaRatonHair #BocaRaton #Balayage #Haircut #Gloss`;
+    const tooMany = `${context.editDisclosure}\n${SALON.name}\n${SALON.phone}\nBook Now: ${context.bookingLink}\n@hairbyalicia #SalonSora #BocaRatonHair #BocaRaton #Balayage #Haircut #Gloss`;
     expect(validateCaption(tooMany, context).ok).toBe(false);
-    expect(validateCaption(`Guaranteed gloss by @hairbyalicia\n${SALON.disclosure}\nBook: ${SALON.bookingUrl}`, context).ok).toBe(
+    expect(validateCaption(`Guaranteed gloss by @hairbyalicia\n${SALON.disclosure}\n${SALON.name}\n${SALON.phone}\nBook Now: ${SALON.bookingUrl}`, context).ok).toBe(
       false,
     );
-    expect(validateCaption(`Soft gloss @hairbyalicia\nBook: ${SALON.bookingUrl}`, context).ok).toBe(false);
-    expect(validateCaption(`Soft gloss ✨ @hairbyalicia\n${SALON.disclosure}\nBook: ${SALON.bookingUrl}`, context).ok).toBe(false);
+    expect(validateCaption(`Soft gloss @hairbyalicia\nBook Now: ${SALON.bookingUrl}`, context).ok).toBe(false);
+    expect(validateCaption(`Soft gloss ✨ @hairbyalicia\n${SALON.disclosure}\n${SALON.name}\n${SALON.phone}\nBook Now: ${SALON.bookingUrl}`, context).ok).toBe(false);
   });
 
   it("keeps client fields out of the prompt", () => {

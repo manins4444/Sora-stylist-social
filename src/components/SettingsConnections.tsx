@@ -20,6 +20,7 @@ export function SettingsConnections({ initial }: { initial: OnboardingProfile })
   const [phone, setPhone] = useState(initial.phone);
   const [captures, setCaptures] = useState(initial.dailyCaptureGoal);
   const [posts, setPosts] = useState(initial.dailyPostGoal);
+  const [bookingUrl, setBookingUrl] = useState(initial.bookingUrl);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +46,7 @@ export function SettingsConnections({ initial }: { initial: OnboardingProfile })
     const response = await fetch("/api/onboarding", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, email, phone, dailyCaptureGoal: captures, dailyPostGoal: posts }),
+      body: JSON.stringify({ name, email, phone, bookingUrl, dailyCaptureGoal: captures, dailyPostGoal: posts }),
     });
     const data = (await response.json()) as { error?: string };
     if (!response.ok) {
@@ -110,6 +111,11 @@ export function SettingsConnections({ initial }: { initial: OnboardingProfile })
           Posts each day
           <input type="number" min={1} max={5} value={posts} onChange={(event) => setPosts(Number(event.target.value))} />
         </label>
+        <label>
+          Your booking link
+          <input value={bookingUrl} onChange={(event) => setBookingUrl(event.target.value)} placeholder={initial.salonBookingUrl} />
+        </label>
+        <p className="muted">Leave this blank to use the salon booking page.</p>
         <button className="btn" type="button" onClick={() => void save()}>
           Save
         </button>

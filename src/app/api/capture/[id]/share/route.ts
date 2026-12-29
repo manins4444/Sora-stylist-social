@@ -11,7 +11,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const body = (await request.json()) as { outcome?: string; channel?: string };
     const outcome = OUTCOMES.find((item) => item === body.outcome);
     if (!outcome) return jsonError("That share result is not valid.", 400);
-    const channel = body.channel === "tiktok_share_sheet" ? "tiktok_share_sheet" : "instagram_share_sheet";
+    const channel =
+      body.channel === "tiktok_share_sheet"
+        ? "tiktok_share_sheet"
+        : body.channel === "facebook_share_sheet"
+          ? "facebook_share_sheet"
+          : "instagram_share_sheet";
     const { id } = await context.params;
     const view = await recordShare(session, id, outcome, channel);
     return Response.json({ view });

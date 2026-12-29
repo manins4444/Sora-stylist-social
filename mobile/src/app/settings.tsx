@@ -20,6 +20,8 @@ export default function SettingsScreen() {
   const [phone, setPhone] = useState("");
   const [captures, setCaptures] = useState("2");
   const [posts, setPosts] = useState("1");
+  const [bookingUrl, setBookingUrl] = useState("");
+  const [salonBookingUrl, setSalonBookingUrl] = useState("");
 
   const load = useCallback(async () => {
     setError(null);
@@ -31,6 +33,8 @@ export default function SettingsScreen() {
       setPhone(profile.phone);
       setCaptures(String(profile.dailyCaptureGoal));
       setPosts(String(profile.dailyPostGoal));
+      setBookingUrl(profile.bookingUrl);
+      setSalonBookingUrl(profile.salonBookingUrl);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load settings.");
     }
@@ -61,6 +65,7 @@ export default function SettingsScreen() {
         phone,
         dailyCaptureGoal: Number(captures),
         dailyPostGoal: Number(posts),
+        bookingUrl,
       });
       setNotice("Saved.");
     } catch (cause) {
@@ -111,6 +116,14 @@ export default function SettingsScreen() {
           <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
           <Field label="Before-and-afters each day" value={captures} onChangeText={setCaptures} keyboardType="number-pad" />
           <Field label="Posts each day" value={posts} onChangeText={setPosts} keyboardType="number-pad" />
+          <Field
+            label="Your booking link"
+            value={bookingUrl}
+            onChangeText={setBookingUrl}
+            autoCapitalize="none"
+            placeholder={salonBookingUrl || "Leave blank to use the salon booking page"}
+          />
+          <Muted>Leave this blank to use the salon booking page.</Muted>
           <Button label="Save" onPress={() => void saveGoals()} />
         </View>
         <Button label="Save recent pictures" kind="secondary" onPress={() => router.push("/recent")} />

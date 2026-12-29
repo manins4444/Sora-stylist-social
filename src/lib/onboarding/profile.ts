@@ -8,6 +8,8 @@ export type OnboardingProfile = {
   phone: string;
   dailyCaptureGoal: number;
   dailyPostGoal: number;
+  bookingUrl: string;
+  salonBookingUrl: string;
   onboarded: boolean;
   role: SessionPayload["role"];
 };
@@ -31,7 +33,10 @@ export async function readOnboarding(session: SessionPayload): Promise<Onboardin
   const stylist = await withTenant(session.tenantId, (tx) =>
     tx.stylist.findFirst({ where: { id: session.stylistId, tenantId: session.tenantId } }),
   );
+  const tenant = await withTenant(session.tenantId, (tx) => tx.tenant.findFirst({ where: { id: session.tenantId }, select: { bookingUrl: true } }));
   return {
+    bookingUrl: stylist?.bookingUrl ?? "",
+    salonBookingUrl: tenant?.bookingUrl ?? "",
     name: stylist?.displayName ?? session.name,
     email: stylist?.notifyEmailEnc ? decryptString(stylist.notifyEmailEnc) ?? "" : "",
     phone: stylist?.notifyPhoneEnc ? decryptString(stylist.notifyPhoneEnc) ?? "" : "",
@@ -44,13 +49,15 @@ export async function readOnboarding(session: SessionPayload): Promise<Onboardin
 
 export async function saveOnboarding(
   session: SessionPayload,
-  input: { name?: string; email?: string; phone?: string; dailyCaptureGoal?: number; dailyPostGoal?: number; finish?: boolean },
+  input: { name?: string; email?: string; phone?: string; bookingUrl?: string; dailyCaptureGoal?: number; dailyPostGoal?: number; finish?: boolean },
 ): Promise<OnboardingProfile> {
   const name = input.name?.trim();
   const email = input.email?.trim();
   const phone = input.phone?.trim();
   if (email && !validEmail(email)) throw new Error("Enter an email address.");
   if (phone && !validPhone(phone)) throw new Error("Enter a phone number.");
+  const bookingUrl = input.bookingUrl?.trim() ?? "";
+  if (input.bookingUrl !== undefined && bookingUrl && !/^https?:\/\//.test(bookingUrl)) throw new Error("Enter a booking link that starts with https.");
   await withTenant(session.tenantId, (tx) =>
     tx.stylist.update({
       where: { id: session.stylistId },
@@ -61,6 +68,7 @@ export async function saveOnboarding(
         ...(input.dailyCaptureGoal !== undefined ? { dailyCaptureGoal: clampGoal(input.dailyCaptureGoal, 2) } : {}),
         ...(input.dailyPostGoal !== undefined ? { dailyPostGoal: clampGoal(input.dailyPostGoal, 1) } : {}),
         ...(input.finish ? { onboardedAt: new Date() } : {}),
+        ...(input.bookingUrl !== undefined ? { bookingUrl } : {}),
         ...(email || phone ? { notifyChannel: email ? "email" : "sms" } : {}),
       },
     }),

@@ -1,4 +1,5 @@
 import { actionFailed, authed, isSession } from "@/lib/api";
+import { captionWithContact } from "@/lib/captions/cta";
 import { getCaptureView, recordShare } from "@/lib/capture/actions";
 import { jsonError } from "@/lib/http";
 import { readSocialAccount, isSocialPlatform, type SocialPlatform } from "@/lib/social/accounts";
@@ -96,13 +97,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const view = await getCaptureView(session, id);
     if (view.consent !== "granted") return jsonError("A signed client consent is required before anything can be shared.", 403);
     if (!view.chosenText) return jsonError("Pick a caption first.", 409);
+    const caption = captionWithContact(view.chosenText, { ...view.contact, cta: view.look.cta });
     const video = view.output === "video" && Boolean(view.reelVersion);
     const results = [];
     let latest = view;
     const connectedOnly = body.platform === "both" || body.platform === "connected";
     for (const platform of platforms) {
       if (connectedOnly && !(await readSocialAccount(session, platform))) continue;
-      const result = await publishOne(session, id, platform, view.chosenText, video);
+      const result = await publishOne(session, id, platform, caption, video);
       results.push(result);
       if (result.mode === "posted") {
         latest = await recordShare(session, id, "handed_off", channelFor(platform));

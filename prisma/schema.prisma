@@ -74,6 +74,7 @@ model Stylist {
   onboardedAt DateTime?
   dailyCaptureGoal Int @default(2)
   dailyPostGoal Int @default(1)
+  bookingUrl String @default("")
 
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   location          Location           @relation(fields: [locationId], references: [id])
