@@ -52,7 +52,9 @@ export type CaptureView = {
     zoomBefore?: number;
     zoomAfter?: number;
     offsetBeforeX?: number;
+    offsetBeforeY?: number;
     offsetAfterX?: number;
+    offsetAfterY?: number;
     swapped?: boolean;
     watermark?: boolean;
   };

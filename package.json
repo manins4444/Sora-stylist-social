@@ -7,7 +7,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build:app": "npm ci --prefix mobile && npm run export:web --prefix mobile && rm -rf public/app && mkdir -p public/app && cp -R mobile/dist/. public/app/",
+    "build": "prisma generate && npm run build:app && next build",
     "start": "next start",
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",

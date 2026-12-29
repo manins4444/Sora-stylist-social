@@ -31,6 +31,7 @@ model Tenant {
   mediaAssets       MediaAsset[]
   edits             Edit[]
   pushSubscriptions PushSubscription[]
+  expoPushTokens    ExpoPushToken[]
   promptDispatches  PromptDispatch[]
   loginAttempts     LoginAttempt[]
   auditLogs         AuditLog[]
@@ -76,6 +77,7 @@ model Stylist {
   captureJobs       CaptureJob[]
   posts             Post[]
   pushSubscriptions PushSubscription[]
+  expoPushTokens    ExpoPushToken[]
   socialAccounts    SocialAccount[]
   appNotices        AppNotice[]
   weeklyReports     WeeklyReport[]
@@ -269,6 +271,20 @@ model PushSubscription {
   stylist Stylist @relation(fields: [stylistId], references: [id], onDelete: Cascade)
 
   @@unique([stylistId, endpoint])
+  @@index([tenantId])
+}
+
+model ExpoPushToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  stylistId String   @db.Uuid
+  token     String
+  createdAt DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stylist Stylist @relation(fields: [stylistId], references: [id], onDelete: Cascade)
+
+  @@unique([stylistId, token])
   @@index([tenantId])
 }
 

@@ -12,7 +12,7 @@ import {
   shutterRelease,
   stepLabel,
 } from "../src/lib/flow";
-import { outputLabel, suggestedTikTokUsername } from "../src/lib/look";
+import { clampOffset, outputLabel, previewAspect, suggestedTikTokUsername } from "../src/lib/look";
 import { downloadHeaders, shareSheetOptions } from "../src/lib/share";
 import type { CaptureView } from "../src/api/types";
 
@@ -91,5 +91,8 @@ describe("iOS capture flow helpers", () => {
     expect(outputLabel("picture", false)).toBe("Picture");
     expect(outputLabel("video", true)).toBe("Short video");
     expect(suggestedTikTokUsername("Alicia Vega")).toBe("aliciavegahair");
+    expect(previewAspect("portrait")).toBe(4 / 5);
+    expect(previewAspect("story")).toBe(9 / 16);
+    expect(clampOffset(80)).toBe(40);
   });
 });

@@ -18,6 +18,17 @@ export const LAYOUT_CHOICES = [
   { id: "split", label: "Split" },
 ] as const;
 
+export function previewAspect(shape: string | undefined): number {
+  if (shape === "square") return 1;
+  if (shape === "story") return 9 / 16;
+  if (shape === "landscape") return 16 / 9;
+  return 4 / 5;
+}
+
+export function clampOffset(value: number): number {
+  return Math.min(40, Math.max(-40, Math.round(value)));
+}
+
 export function outputLabel(output: "picture" | "video" | undefined, reel: boolean): string {
   if (output === "video" || reel) return "Short video";
   return "Picture";

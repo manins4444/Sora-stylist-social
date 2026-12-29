@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
@@ -20,6 +20,7 @@ import {
 import type { CaptureStep, CaptureView, CapturedMedia, Likeness } from "@/api/types";
 import { CameraStage } from "@/components/CameraStage";
 import { CompareSlider } from "@/components/CompareSlider";
+import { PhotoDrag } from "@/components/PhotoDrag";
 import { ReelPreview } from "@/components/ReelPreview";
 import { SignaturePad } from "@/components/SignaturePad";
 import { Button, ErrorText, Eyebrow, Muted } from "@/components/ui";
@@ -34,8 +35,9 @@ import {
   sharePlan,
   stepLabel,
 } from "@/lib/flow";
-import { LAYOUT_CHOICES, LOOK_CHOICES, outputLabel, SHAPE_CHOICES } from "@/lib/look";
+import { clampOffset, LAYOUT_CHOICES, LOOK_CHOICES, outputLabel, previewAspect, SHAPE_CHOICES } from "@/lib/look";
 import { shareSheetOptions } from "@/lib/share";
+import { shareOnWeb } from "@/lib/web-share";
 import { colors, radius } from "@/theme";
 
 export default function CaptureScreen() {
@@ -233,7 +235,14 @@ export default function CaptureScreen() {
       const plan = sharePlan(view);
       const version = plan.primaryKind === "reel" ? view.reelVersion : view.compositeVersion;
       const uri = await downloadMedia(view.appointmentId, plan.primaryKind, version, plan.primaryName);
-      if (await Sharing.isAvailableAsync()) {
+      if (Platform.OS === "web") {
+        outcome = await shareOnWeb(
+          uri,
+          plan.primaryName,
+          plan.primaryMime,
+          platform === "tiktok" ? "Share to TikTok" : "Share to Instagram",
+        );
+      } else if (await Sharing.isAvailableAsync()) {
         try {
           await Sharing.shareAsync(
             uri,
@@ -379,7 +388,9 @@ export default function CaptureScreen() {
             <Muted>This is ready to share. The app already picked the usual salon look.</Muted>
             {sliderOpen && beforeUri && afterUri ? <CompareSlider beforeUri={beforeUri} afterUri={afterUri} /> : null}
             {!sliderOpen && reelUri ? <ReelPreview uri={reelUri} /> : null}
-            {!sliderOpen && !reelUri && compositeUri ? <Image source={{ uri: compositeUri }} style={styles.side} /> : null}
+            {!sliderOpen && !reelUri && compositeUri ? (
+              <Image source={{ uri: compositeUri }} style={[styles.side, { aspectRatio: previewAspect(view.look?.shape) }]} resizeMode="contain" />
+            ) : null}
             <Text>{view.chosenText}</Text>
             {view.honestEdit ? <Text style={styles.ok}>Same lighting fix on both shots. No beauty filter.</Text> : null}
             {view.manualTakedown ? (
@@ -424,9 +435,31 @@ export default function CaptureScreen() {
                 <Button label="Words at the top" kind="secondary" onPress={() => void changeLook({ labelPosition: "top" })} />
                 <Button label="Words at the bottom" kind="secondary" onPress={() => void changeLook({ labelPosition: "bottom" })} />
                 <Button label="Zoom before in" kind="secondary" onPress={() => void changeLook({ zoomBefore: Math.min(200, (view.look?.zoomBefore ?? 100) + 10) })} />
-                <Button label="Move before right" kind="secondary" onPress={() => void changeLook({ offsetBeforeX: Math.min(40, (view.look?.offsetBeforeX ?? 0) + 8) })} />
                 <Button label="Zoom after in" kind="secondary" onPress={() => void changeLook({ zoomAfter: Math.min(200, (view.look?.zoomAfter ?? 100) + 10) })} />
-                <Button label="Move after right" kind="secondary" onPress={() => void changeLook({ offsetAfterX: Math.min(40, (view.look?.offsetAfterX ?? 0) + 8) })} />
+                {beforeUri ? (
+                  <PhotoDrag
+                    label="Drag the before photo"
+                    uri={beforeUri}
+                    onMove={(dx, dy) =>
+                      void changeLook({
+                        offsetBeforeX: clampOffset((view.look?.offsetBeforeX ?? 0) + dx),
+                        offsetBeforeY: clampOffset((view.look?.offsetBeforeY ?? 0) + dy),
+                      })
+                    }
+                  />
+                ) : null}
+                {afterUri ? (
+                  <PhotoDrag
+                    label="Drag the after photo"
+                    uri={afterUri}
+                    onMove={(dx, dy) =>
+                      void changeLook({
+                        offsetAfterX: clampOffset((view.look?.offsetAfterX ?? 0) + dx),
+                        offsetAfterY: clampOffset((view.look?.offsetAfterY ?? 0) + dy),
+                      })
+                    }
+                  />
+                ) : null}
                 <Button label="Reset zoom and position" kind="secondary" onPress={() => void changeLook({ zoomBefore: 100, zoomAfter: 100, offsetBeforeX: 0, offsetBeforeY: 0, offsetAfterX: 0, offsetAfterY: 0 })} />
                 <Button label="Dark divider" kind="secondary" onPress={() => void changeLook({ dividerColor: "#1c1614" })} />
                 <Button label="Light divider" kind="secondary" onPress={() => void changeLook({ dividerColor: "#ffffff" })} />
@@ -532,7 +565,7 @@ const styles = StyleSheet.create({
     padding: 12,
     textAlignVertical: "top",
   },
-  side: { width: "100%", aspectRatio: 8 / 5, borderRadius: 18, backgroundColor: "#111" },
+  side: { width: "100%", borderRadius: 18, backgroundColor: "#111" },
   ok: { color: colors.good, fontWeight: "800" },
   h2: { fontSize: 24, fontWeight: "600" },
 });

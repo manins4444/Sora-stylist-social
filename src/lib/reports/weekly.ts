@@ -2,6 +2,7 @@ import { decryptString } from "@/lib/crypto";
 import { prisma } from "@/lib/db";
 import { isNotifyChannel, sendNotice } from "@/lib/notify/send";
 import { sendPush } from "@/lib/push/send";
+import { sendExpoPush } from "@/lib/push/expo";
 import { appUrl } from "@/lib/social/config";
 import { stylistDashboard, weekBounds } from "@/lib/reports/dashboard";
 import { withTenant } from "@/lib/with-tenant";
@@ -72,6 +73,12 @@ export async function runWeeklyReports(now = new Date()) {
         );
         for (const subscription of subscriptions) {
           await sendPush(subscription, { title: "Your weekly report", body: "Open your report to see this week's posts.", url: "/dashboard" });
+        }
+        const devices = await withTenant(tenant.id, (tx) =>
+          tx.expoPushToken.findMany({ where: { tenantId: tenant.id, stylistId: stylist.id } }),
+        );
+        for (const device of devices) {
+          await sendExpoPush(device.token, "Your weekly report", "Open your report to see this week's posts.");
         }
         await withTenant(tenant.id, (tx) =>
           tx.weeklyReport.update({
