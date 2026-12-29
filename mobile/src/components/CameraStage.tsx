@@ -18,13 +18,11 @@ function PreviewVideo({ uri }: { uri: string }) {
 export function CameraStage({
   shutterLabel,
   ghostUri,
-  ghostHeaders,
   busy,
   onCapture,
 }: {
   shutterLabel: string;
   ghostUri: string | null;
-  ghostHeaders?: Record<string, string>;
   busy: boolean;
   onCapture: (media: CapturedMedia) => void;
 }) {
@@ -172,7 +170,7 @@ export function CameraStage({
               onMountError={() => setCameraOff(true)}
             />
             {ghostUri ? (
-              <Image source={{ uri: ghostUri, headers: ghostHeaders }} style={styles.ghost} />
+              <Image source={{ uri: ghostUri }} style={styles.ghost} />
             ) : (
               <View style={styles.frame} pointerEvents="none" />
             )}

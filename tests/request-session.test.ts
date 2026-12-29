@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  isMobileClient,
-  readBearerToken,
-  readCookieValue,
-  requestSessionToken,
-} from "@/lib/auth/request-session";
-import { assertSameOrigin } from "@/lib/http";
+import { readBearerToken, readCookieValue, requestSessionToken } from "@/lib/auth/request-session";
+import { assertSameOrigin, loginIssuesToken } from "@/lib/http";
 import { appointmentActionLabel } from "@/lib/today/book";
-import { SESSION_COOKIE } from "@/lib/session-token";
+import { SESSION_COOKIE, signSession } from "@/lib/session-token";
 
 describe("mobile session tokens", () => {
   it("reads a bearer token and ignores other authorization schemes", () => {
@@ -32,30 +27,55 @@ describe("mobile session tokens", () => {
     expect(requestSessionToken(request)).toBe("from-header");
   });
 
-  it("treats X-Sora-Client: ios as a native client", () => {
+  it("does not let X-Sora-Client skip the origin check", async () => {
     const mobile = new Request("https://sora.example/api/auth/login", {
       headers: { "x-sora-client": "ios", origin: "http://localhost:8081", host: "localhost:3000" },
     });
-    expect(isMobileClient(mobile)).toBe(true);
-    expect(() => assertSameOrigin(mobile)).not.toThrow();
+    await expect(assertSameOrigin(mobile)).rejects.toThrow(/bad origin/);
   });
 
-  it("still blocks a browser request from another origin", () => {
+  it("still blocks a browser request from another origin", async () => {
     const request = new Request("https://sora.example/api/today", {
       headers: { origin: "https://evil.example", host: "sora.example" },
     });
-    expect(() => assertSameOrigin(request)).toThrow(/bad origin/);
+    await expect(assertSameOrigin(request)).rejects.toThrow(/bad origin/);
   });
 
-  it("allows a bearer request even when Origin does not match", () => {
+  it("does not skip the origin check for an invalid bearer token", async () => {
     const request = new Request("https://sora.example/api/today", {
       headers: {
-        authorization: "Bearer session-token",
+        authorization: "Bearer not-a-valid-session",
+        origin: "http://localhost:8081",
+        host: "localhost:3000",
+        cookie: `${SESSION_COOKIE}=stolen`,
+      },
+    });
+    await expect(assertSameOrigin(request)).rejects.toThrow(/bad origin/);
+  });
+
+  it("allows a valid bearer request even when Origin does not match", async () => {
+    const token = await signSession({
+      stylistId: "stylist-1",
+      tenantId: "tenant-1",
+      role: "stylist",
+      name: "Test Stylist",
+      staffCode: "test",
+    });
+    const request = new Request("https://sora.example/api/today", {
+      headers: {
+        authorization: `Bearer ${token}`,
         origin: "http://localhost:8081",
         host: "localhost:3000",
       },
     });
-    expect(() => assertSameOrigin(request)).not.toThrow();
+    await expect(assertSameOrigin(request)).resolves.toBeUndefined();
+  });
+
+  it("returns a login token only when the mobile client asks for it", () => {
+    expect(loginIssuesToken({})).toBe(false);
+    expect(loginIssuesToken({ issueToken: false })).toBe(false);
+    expect(loginIssuesToken({ issueToken: "true" })).toBe(false);
+    expect(loginIssuesToken({ issueToken: true })).toBe(true);
   });
 });
 

@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { File } from "expo-file-system";
 import { apiBaseUrl } from "@/api/config";
 import { readToken } from "@/api/session-store";
 import type { CaptureView, CapturedMedia, Likeness, SessionInfo, TodayBook } from "@/api/types";
@@ -15,7 +16,6 @@ export class ApiError extends Error {
 async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
   const token = await readToken();
   return {
-    "X-Sora-Client": "ios",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...extra,
   };
@@ -46,7 +46,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export async function login(staffCode: string, pin: string): Promise<{ token: string; session: SessionInfo; redirect: string }> {
   const data = await request<{ token?: string; session?: SessionInfo; redirect?: string; error?: string }>("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ staffCode, pin }),
+    body: JSON.stringify({ staffCode, pin, issueToken: true }),
   });
   if (!data.token || !data.session) throw new ApiError("This salon server needs the mobile sign-in update.", 500);
   return { token: data.token, session: data.session, redirect: data.redirect ?? "/today" };
@@ -75,22 +75,23 @@ export async function fetchCapture(appointmentId: string): Promise<CaptureView> 
   return data.view;
 }
 
-async function filePart(media: CapturedMedia): Promise<Blob | { uri: string; name: string; type: string }> {
+export function nativeUploadPart(uri: string): File {
+  return new File(uri);
+}
+
+async function appendCapture(body: FormData, media: CapturedMedia): Promise<void> {
   if (Platform.OS === "web") {
     const response = await fetch(media.uri);
-    return response.blob();
+    body.append("photo", await response.blob(), media.fileName);
+    return;
   }
-  return { uri: media.uri, name: media.fileName, type: media.mimeType };
+  // Expo SDK 58 fetch rejects React Native's { uri, name, type } FormData parts.
+  body.append("photo", nativeUploadPart(media.uri) as unknown as Blob);
 }
 
 export async function uploadCapture(appointmentId: string, kind: "before" | "after", media: CapturedMedia): Promise<CaptureView> {
   const body = new FormData();
-  const part = await filePart(media);
-  if (part instanceof Blob) {
-    body.append("photo", part, media.fileName);
-  } else {
-    body.append("photo", part as unknown as Blob);
-  }
+  await appendCapture(body, media);
   const data = await request<{ view?: CaptureView }>(`/api/capture/${appointmentId}/${kind}`, {
     method: "POST",
     body,

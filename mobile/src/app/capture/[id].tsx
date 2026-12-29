@@ -1,18 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import * as Sharing from "expo-sharing";
 import {
-  authHeaderMap,
   fetchCapture,
   recordShare,
   saveCaption,
   saveConsent,
   uploadCapture,
 } from "@/api/client";
-import { apiBaseUrl } from "@/api/config";
 import type { CaptureStep, CaptureView, CapturedMedia, Likeness } from "@/api/types";
 import { CameraStage } from "@/components/CameraStage";
 import { ReelPreview } from "@/components/ReelPreview";
@@ -25,11 +23,11 @@ import {
   downloadName,
   ghostKind,
   ghostVersion,
-  mediaUrl,
   releaseText,
   sharePlan,
   stepLabel,
 } from "@/lib/flow";
+import { shareSheetOptions } from "@/lib/share";
 import { colors, radius } from "@/theme";
 
 export default function CaptureScreen() {
@@ -46,7 +44,6 @@ export default function CaptureScreen() {
   const [captionId, setCaptionId] = useState("");
   const [captionText, setCaptionText] = useState("");
   const [copied, setCopied] = useState(false);
-  const [headers, setHeaders] = useState<Record<string, string>>({});
   const [compositeUri, setCompositeUri] = useState<string | null>(null);
   const [reelUri, setReelUri] = useState<string | null>(null);
   const [ghostUri, setGhostUri] = useState<string | null>(null);
@@ -65,7 +62,6 @@ export default function CaptureScreen() {
 
   useEffect(() => {
     if (!appointmentId) return;
-    void authHeaderMap().then(setHeaders);
     void fetchCapture(appointmentId)
       .then(applyView)
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not open this visit."));
@@ -76,12 +72,12 @@ export default function CaptureScreen() {
     const kind = ghostKind(view);
     if (!kind) return;
     let cancelled = false;
-    void downloadMedia(view.appointmentId, kind, ghostVersion(view), "ghost.jpg")
+    void downloadMedia(view.appointmentId, kind, ghostVersion(view), `ghost-${ghostVersion(view) ?? "1"}.jpg`)
       .then((uri) => {
         if (!cancelled) setGhostUri(uri);
       })
       .catch(() => {
-        if (!cancelled) setGhostUri(mediaUrl(apiBaseUrl(), view.appointmentId, kind, ghostVersion(view)));
+        if (!cancelled) setError("Could not load the before shot overlay.");
       });
     return () => {
       cancelled = true;
@@ -167,11 +163,7 @@ export default function CaptureScreen() {
       const uri = await downloadMedia(view.appointmentId, plan.primaryKind, version, plan.primaryName);
       if (await Sharing.isAvailableAsync()) {
         try {
-          await Sharing.shareAsync(uri, {
-            mimeType: plan.primaryMime,
-            dialogTitle: "Share to Instagram",
-            UTI: plan.primaryKind === "reel" ? "public.mpeg-4" : "public.jpeg",
-          });
+          await Sharing.shareAsync(uri, shareSheetOptions(plan.primaryName, plan.primaryMime));
           outcome = "handed_off";
         } catch {
           outcome = "cancelled";
@@ -201,8 +193,6 @@ export default function CaptureScreen() {
       await Sharing.shareAsync(uri);
     }
   }
-
-  const ghostHeaders = useMemo(() => headers, [headers]);
 
   if (!view) {
     return (
@@ -274,7 +264,6 @@ export default function CaptureScreen() {
             <CameraStage
               shutterLabel="Take after photo"
               ghostUri={ghostUri}
-              ghostHeaders={ghostHeaders}
               busy={busy}
               onCapture={(media) => void upload("after", media)}
             />

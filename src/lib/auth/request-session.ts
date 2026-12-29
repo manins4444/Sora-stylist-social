@@ -1,8 +1,5 @@
 import { readSessionToken, SESSION_COOKIE, type SessionPayload } from "@/lib/session-token";
 
-export const MOBILE_CLIENT_HEADER = "x-sora-client";
-export const MOBILE_CLIENT_VALUE = "ios";
-
 export function readBearerToken(header: string | null | undefined): string | null {
   if (!header) return null;
   const match = /^Bearer\s+(\S+)/i.exec(header.trim());
@@ -27,10 +24,6 @@ export function readCookieValue(header: string | null | undefined, name: string)
     }
   }
   return null;
-}
-
-export function isMobileClient(request: Request): boolean {
-  return request.headers.get(MOBILE_CLIENT_HEADER)?.trim().toLowerCase() === MOBILE_CLIENT_VALUE;
 }
 
 export function requestSessionToken(request: Request): string | null {

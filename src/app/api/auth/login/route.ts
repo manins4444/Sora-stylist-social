@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { SALON } from "@/lib/salon";
 import { evaluateLockout, failuresInWindow, LOGIN_WINDOW_MS } from "@/lib/auth/rate-limit";
 import { isValidPin, normalizeStaffCode } from "@/lib/auth/pin";
-import { assertSameOrigin, clientIp, jsonError, withCors } from "@/lib/http";
+import { assertSameOrigin, clientIp, jsonError, loginIssuesToken } from "@/lib/http";
 import { prisma } from "@/lib/db";
 import { cookieSecure, SESSION_COOKIE, signSession } from "@/lib/session-token";
 import { withTenant } from "@/lib/with-tenant";
@@ -18,22 +18,22 @@ async function dummyPinHash(): Promise<string> {
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
+    await assertSameOrigin(request);
   } catch {
-    return withCors(request, jsonError("That request was blocked.", 403));
+    return jsonError("That request was blocked.", 403);
   }
-  let body: { staffCode?: string; pin?: string };
+  let body: { staffCode?: string; pin?: string; issueToken?: unknown };
   try {
-    body = (await request.json()) as { staffCode?: string; pin?: string };
+    body = (await request.json()) as { staffCode?: string; pin?: string; issueToken?: unknown };
   } catch {
-    return withCors(request, jsonError("Enter your staff code and PIN.", 400));
+    return jsonError("Enter your staff code and PIN.", 400);
   }
   const staffCode = normalizeStaffCode(body.staffCode ?? "");
   const pin = (body.pin ?? "").trim();
-  if (!staffCode || !isValidPin(pin)) return withCors(request, jsonError("Enter your staff code and a 4 to 6 digit PIN.", 400));
+  if (!staffCode || !isValidPin(pin)) return jsonError("Enter your staff code and a 4 to 6 digit PIN.", 400);
 
   const tenant = await prisma.tenant.findUnique({ where: { slug: SALON.slug } });
-  if (!tenant) return withCors(request, jsonError("The salon is not set up yet.", 500));
+  if (!tenant) return jsonError("The salon is not set up yet.", 500);
   const ip = clientIp(request);
   const since = new Date(Date.now() - LOGIN_WINDOW_MS);
 
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       locked: evaluateLockout(codeFails).locked || evaluateLockout(ipFails, IP_MAX).locked,
     };
   });
-  if (decision.locked) return withCors(request, jsonError("Too many tries. Wait 15 minutes and try again.", 429));
+  if (decision.locked) return jsonError("Too many tries. Wait 15 minutes and try again.", 429);
 
   const stylist = await withTenant(tenant.id, (tx) =>
     tx.stylist.findUnique({ where: { tenantId_staffCode: { tenantId: tenant.id, staffCode } } }),
@@ -71,8 +71,8 @@ export async function POST(request: Request) {
     }),
   );
 
-  if (!stylist || !pinOk) return withCors(request, jsonError("That code or PIN is not right.", 401));
-  if (!stylist.active) return withCors(request, jsonError("Ask a manager to turn this sign-in back on.", 403));
+  if (!stylist || !pinOk) return jsonError("That code or PIN is not right.", 401);
+  if (!stylist.active) return jsonError("Ask a manager to turn this sign-in back on.", 403);
 
   const token = await signSession({
     stylistId: stylist.id,
@@ -89,16 +89,17 @@ export async function POST(request: Request) {
     path: "/",
     maxAge: 60 * 60 * 12,
   });
-  return withCors(
-    request,
-    Response.json({
-      redirect: stylist.role === "manager" ? "/admin" : "/today",
-      token,
-      session: {
-        name: stylist.displayName,
-        staffCode: stylist.staffCode,
-        role: stylist.role === "manager" ? "manager" : "stylist",
-      },
-    }),
-  );
+  const redirect = stylist.role === "manager" ? "/admin" : "/today";
+  if (!loginIssuesToken(body)) {
+    return Response.json({ redirect });
+  }
+  return Response.json({
+    redirect,
+    token,
+    session: {
+      name: stylist.displayName,
+      staffCode: stylist.staffCode,
+      role: stylist.role === "manager" ? "manager" : "stylist",
+    },
+  });
 }

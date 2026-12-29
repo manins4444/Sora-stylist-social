@@ -12,6 +12,7 @@ import {
   shutterRelease,
   stepLabel,
 } from "../src/lib/flow";
+import { downloadHeaders, shareSheetOptions } from "../src/lib/share";
 import type { CaptureView } from "../src/api/types";
 
 const baseView: CaptureView = {
@@ -76,5 +77,11 @@ describe("iOS capture flow helpers", () => {
     );
     expect(downloadName("after", "video")).toBe("after.mp4");
     expect(appointmentActionLabel({ status: "booked", shared: false, hasBefore: true })).toBe("Add the after");
+  });
+
+  it("downloads protected media with a bearer token and shares files that already have an extension", () => {
+    expect(downloadHeaders({ Authorization: "Bearer abc" })).toEqual({ Authorization: "Bearer abc" });
+    expect(shareSheetOptions("before-after.jpg", "image/jpeg")).toEqual({ dialogTitle: "Share to Instagram" });
+    expect(shareSheetOptions("transformation-reel.mp4", "video/mp4")).toEqual({ dialogTitle: "Share to Instagram" });
   });
 });

@@ -144,7 +144,7 @@ The native iPhone app lives in `mobile/`. It is an Expo (React Native) client fo
 
 The iOS app talks to `https://sora-stylist-social.onrender.com` by default. Override with `EXPO_PUBLIC_API_URL` for local work.
 
-Sign-in on the phone uses a bearer token. Browser sign-in still uses the `sora_session` cookie. `POST /api/auth/login` still sets that cookie and now also returns `token` for the native client. `GET /api/today` and `GET /api/session` are JSON for the phone. Existing web pages keep working.
+Sign-in on the phone uses a bearer token. Browser sign-in still uses the `sora_session` cookie. `POST /api/auth/login` still sets that cookie. The response includes `token` only when the body sets `issueToken: true`. `GET /api/today` and `GET /api/session` are JSON for the phone. Existing web pages keep working.
 
 ```bash
 cd mobile

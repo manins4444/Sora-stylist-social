@@ -26,7 +26,9 @@ The app calls `https://sora-stylist-social.onrender.com`. For a local Next.js se
 EXPO_PUBLIC_API_URL=http://127.0.0.1:3000 npx expo start
 ```
 
-The live Render API must include the mobile auth update (`token` on login, bearer sessions, `/api/today`) before a production phone build can sign in. Until that deploy lands, point the app at a local server that has this branch.
+The live Render API must include the mobile auth update (`issueToken: true` on login, bearer sessions, `/api/today`) before a production phone build can sign in. Until that deploy lands, point the app at a local server that has this branch.
+
+Native uploads send an `expo-file-system` `File` in `FormData`. Expo SDK 58 `fetch` rejects the older React Native `{ uri, name, type }` part. Protected photos download with `File.downloadFileAsync` and an `Authorization` header, then the ghost overlay and share sheet use the local file.
 
 ## Permissions
 

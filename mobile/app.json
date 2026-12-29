@@ -10,7 +10,12 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.salonsora.stylist",
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Salon Sora uses the camera to take before and after photos and short videos of hair.",
         "NSMicrophoneUsageDescription": "Salon Sora uses the microphone when you record a short before or after video.",
         "NSPhotoLibraryUsageDescription": "Salon Sora can use a photo or video already on this iPhone.",
