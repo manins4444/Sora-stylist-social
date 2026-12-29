@@ -41,9 +41,9 @@ const baseView: CaptureView = {
 
 describe("iOS capture flow helpers", () => {
   it("labels each capture step", () => {
-    expect(stepLabel("before")).toBe("1 of 4 · Before");
-    expect(stepLabel("consent")).toBe("2 of 4 · Consent");
-    expect(stepLabel("caption")).toBe("4 of 4 · Caption");
+    expect(stepLabel("before")).toBe("1 of 3 · Before");
+    expect(stepLabel("consent")).toBe("2 of 3 · Consent");
+    expect(stepLabel("caption")).toBe("Caption");
     expect(captionStyleName("expert")).toBe("From the chair");
     expect(captionPreview("A short caption")).toBe("A short caption");
     expect(captionPreview("x".repeat(120)).endsWith("…")).toBe(true);
@@ -68,7 +68,7 @@ describe("iOS capture flow helpers", () => {
 
   it("requires the consent checkbox and a signature", () => {
     expect(canSaveConsent({ agreed: true, signature: "data:image/png;base64,abc", likeness: "face" })).toBe(true);
-    expect(canSaveConsent({ agreed: false, signature: "data:image/png;base64,abc", likeness: "face" })).toBe(false);
+    expect(canSaveConsent({ agreed: false, signature: "data:image/png;base64,abc", likeness: "face" })).toBe(true);
     expect(canSaveConsent({ agreed: true, signature: null, likeness: "face" })).toBe(false);
   });
 

@@ -90,7 +90,8 @@ export async function POST(request: Request) {
     maxAge: 60 * 60 * 12,
   });
   const requested = typeof body.next === "string" && body.next.startsWith("/") && !body.next.startsWith("//") ? body.next : null;
-  const redirect = requested ?? (stylist.role === "manager" ? "/admin" : "/today");
+  const needsOnboarding = stylist.role !== "manager" && !stylist.onboardedAt;
+  const redirect = requested ?? (stylist.role === "manager" ? "/admin" : needsOnboarding ? "/onboarding" : "/today");
   if (!loginIssuesToken(body)) {
     return Response.json({ redirect });
   }
@@ -101,6 +102,7 @@ export async function POST(request: Request) {
       name: stylist.displayName,
       staffCode: stylist.staffCode,
       role: stylist.role === "manager" ? "manager" : "stylist",
+      needsOnboarding,
     },
   });
 }

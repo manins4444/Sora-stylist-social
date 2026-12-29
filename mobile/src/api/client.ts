@@ -164,7 +164,7 @@ export async function createShareLink(appointmentId: string): Promise<string> {
 
 export async function publishPost(
   appointmentId: string,
-  platform: "instagram" | "tiktok" | "both",
+  platform: "instagram" | "tiktok" | "facebook" | "both" | "connected",
 ): Promise<{ mode: "posted" | "partial" | "handoff"; reason?: string; view?: CaptureView }> {
   return request(`/api/capture/${appointmentId}/publish`, {
     method: "POST",
@@ -176,10 +176,27 @@ export async function fetchSocialStatus(): Promise<SocialStatus> {
   return request<SocialStatus>("/api/social/status");
 }
 
-export async function startSocialConnect(platform: "instagram" | "tiktok"): Promise<string> {
+export async function startSocialConnect(platform: "instagram" | "tiktok" | "facebook"): Promise<string> {
   const data = await request<{ url?: string }>(`/api/social/${platform}/start`);
   if (!data.url) throw new ApiError("Could not start the account connection.", 500);
   return data.url;
+}
+
+export type OnboardingProfile = {
+  name: string;
+  email: string;
+  phone: string;
+  dailyCaptureGoal: number;
+  dailyPostGoal: number;
+  onboarded: boolean;
+};
+
+export async function fetchOnboarding(): Promise<OnboardingProfile> {
+  return request<OnboardingProfile>("/api/onboarding");
+}
+
+export async function saveOnboarding(body: Record<string, unknown>): Promise<OnboardingProfile> {
+  return request<OnboardingProfile>("/api/onboarding", { method: "POST", body: JSON.stringify(body) });
 }
 
 export async function fetchDashboard(): Promise<DashboardReport> {

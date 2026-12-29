@@ -35,7 +35,7 @@ export default function LoginScreen() {
     try {
       const result = await login(code, pin);
       await saveSession(result.token, result.session);
-      router.replace("/today");
+      router.replace(result.session.needsOnboarding ? "/onboarding" : "/today");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not sign in. Try again.");
       setBusy(false);

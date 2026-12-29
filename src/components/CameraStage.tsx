@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { acquireCameraStream, releaseCameraStream } from "@/lib/camera/shared-stream";
+import { livePhotoTip, rotatingTip, type FrameSample } from "@/lib/media/live-tips";
 import { HOLD_TO_RECORD_MS, VIDEO_CAPTURE_MAX_MS } from "@/lib/media/limits";
 import { pickRecorderMime, recorderFileName } from "@/lib/media/recorder";
 
@@ -32,6 +34,9 @@ export function CameraStage({
   const [recording, setRecording] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [tip, setTip] = useState<string | null>(null);
+  const previousFrame = useRef<FrameSample | null>(null);
+  const tipIndex = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,9 +46,9 @@ export function CameraStage({
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        const stream = await acquireCameraStream();
         if (cancelled) {
-          stream.getTracks().forEach((track) => track.stop());
+          releaseCameraStream();
           return;
         }
         streamRef.current = stream;
@@ -61,9 +66,32 @@ export function CameraStage({
       cancelled = true;
       stopTimers();
       recorderRef.current?.stop();
-      streamRef.current?.getTracks().forEach((track) => track.stop());
+      if (streamRef.current) releaseCameraStream();
     };
   }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const video = videoRef.current;
+      if (!video || !video.videoWidth || preview) {
+        setTip(rotatingTip(tipIndex.current, Boolean(ghostUrl)));
+        tipIndex.current += 1;
+        return;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 80;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      const frame = { width: canvas.width, height: canvas.height, data: pixels.data };
+      const next = livePhotoTip({ frame, previous: previousFrame.current, matchingBefore: Boolean(ghostUrl) });
+      previousFrame.current = frame;
+      setTip(next);
+    }, 1200);
+    return () => window.clearInterval(timer);
+  }, [ghostUrl, preview]);
 
   useEffect(() => {
     return () => {
@@ -210,6 +238,7 @@ export function CameraStage({
             Recording {seconds}s
           </div>
         ) : null}
+        {!preview && !recording && !cameraOff && tip ? <p className="live-tip">{tip}</p> : null}
       </div>
       <p className="hint muted capture-hint">Tap for a photo. Hold to record a video up to 12 seconds.</p>
       <div className="dock">

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Button } from "@/components/ui";
 import type { CapturedMedia } from "@/api/types";
 import { HOLD_TO_RECORD_MS, VIDEO_CAPTURE_MAX_MS } from "@/lib/flow";
+import { livePhotoTip, rotatingTip, type FrameSample } from "@/lib/live-tips";
 import { colors } from "@/theme";
 
 function PreviewVideo({ uri }: { uri: string }) {
@@ -39,12 +40,13 @@ export function CameraStage({
   const [elapsedMs, setElapsedMs] = useState(0);
   const [preview, setPreview] = useState<CapturedMedia | null>(null);
   const [cameraOff, setCameraOff] = useState(false);
+  const [tip, setTip] = useState<string | null>(null);
+  const previousFrame = useRef<FrameSample | null>(null);
+  const tipIndex = useRef(0);
 
   useEffect(() => {
-    void requestPermission();
-    void requestMicPermission();
-    void ImagePicker.requestMediaLibraryPermissionsAsync();
-  }, [requestPermission, requestMicPermission]);
+    if (permission && !permission.granted && permission.canAskAgain) void requestPermission();
+  }, [permission, requestPermission]);
 
   useEffect(() => {
     const camera = cameraRef;
@@ -77,6 +79,10 @@ export function CameraStage({
   async function startRecording() {
     const camera = cameraRef.current;
     if (!camera || recordingRef.current) return;
+    if (!micPermission?.granted) {
+      const mic = await requestMicPermission();
+      if (!mic.granted) return;
+    }
     recordingRef.current = true;
     setRecording(true);
     startedAt.current = Date.now();
@@ -145,6 +151,33 @@ export function CameraStage({
     });
   }
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (preview || recording) return;
+      if (Platform.OS === "web" && typeof document !== "undefined") {
+        const video = document.querySelector("video");
+        if (video && video.videoWidth > 0) {
+          const canvas = document.createElement("canvas");
+          canvas.width = 48;
+          canvas.height = 60;
+          const context = canvas.getContext("2d");
+          if (context) {
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+            const frame = { width: canvas.width, height: canvas.height, data: pixels.data };
+            const next = livePhotoTip(frame, previousFrame.current, Boolean(ghostUri));
+            previousFrame.current = frame;
+            setTip(next);
+            return;
+          }
+        }
+      }
+      setTip(rotatingTip(tipIndex.current, Boolean(ghostUri)));
+      tipIndex.current += 1;
+    }, 1400);
+    return () => clearInterval(timer);
+  }, [ghostUri, preview, recording]);
+
   const seconds = (elapsedMs / 1000).toFixed(1);
   const granted = permission?.granted ?? false;
 
@@ -185,11 +218,14 @@ export function CameraStage({
             <Text style={styles.hudText}>Recording {seconds}s</Text>
           </View>
         ) : null}
+        {!preview && !recording && !cameraOff && granted && tip ? (
+          <View style={styles.tip}>
+            <Text style={styles.tipText}>{tip}</Text>
+          </View>
+        ) : null}
       </View>
       <Text style={styles.hint}>Tap for a photo. Hold to record a video up to 12 seconds.</Text>
-      {!micPermission?.granted ? (
-        <Text style={styles.hint}>Microphone access is requested so video recording can start. Clips are saved without salon audio.</Text>
-      ) : null}
+      {null}
       <View style={styles.dock}>
         {preview ? (
           <>
@@ -303,5 +339,19 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.45,
+  },
+  tip: {
+    position: "absolute",
+    alignSelf: "center",
+    bottom: 12,
+    backgroundColor: "rgba(20,12,10,0.72)",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  tipText: {
+    color: colors.white,
+    fontWeight: "700",
+    fontSize: 13,
   },
 });

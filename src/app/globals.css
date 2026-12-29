@@ -190,6 +190,21 @@ textarea { min-height: 140px; resize: vertical; }
   border-radius: 18px;
   box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.12);
 }
+.live-tip {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: calc(100% - 28px);
+  background: rgba(20, 12, 10, 0.72);
+  color: white;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
 .viewfinder-note {
   position: absolute;
   left: 16px;

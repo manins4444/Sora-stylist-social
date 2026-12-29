@@ -19,11 +19,13 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/health" ||
     pathname === "/api/cron/prompts" ||
     pathname === "/api/cron/weekly" ||
+    pathname === "/api/cron/end-of-day" ||
     pathname.startsWith("/api/public/media/") ||
     pathname.startsWith("/api/public/compare/") ||
     pathname.startsWith("/compare/") ||
     pathname === "/api/social/instagram/callback" ||
-    pathname === "/api/social/tiktok/callback"
+    pathname === "/api/social/tiktok/callback" ||
+    pathname === "/api/social/facebook/callback"
   ) {
     return NextResponse.next();
   }

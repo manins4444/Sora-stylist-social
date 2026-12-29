@@ -57,12 +57,13 @@ async function completeWalkIn(session: SessionPayload, input?: { clientFirstName
   expect(afterConsent.consent).toBe("granted");
 
   const afterAfter = await saveAfter(session, started.appointmentId, await photo("#d8c2a4"));
-  expect(afterAfter.step).toBe("caption");
+  expect(afterAfter.step).toBe("share");
   expect(afterAfter.afterVersion).toBeTruthy();
   expect(afterAfter.compositeVersion).toBeTruthy();
   expect(afterAfter.variants).toHaveLength(3);
+  expect(afterAfter.chosenText).toBeTruthy();
 
-  const chosen = afterAfter.variants[0];
+  const chosen = afterAfter.variants[1] ?? afterAfter.variants[0];
   if (!chosen) throw new Error("Expected a caption");
   const afterCaption = await chooseCaption(session, started.appointmentId, chosen.id, chosen.text);
   expect(afterCaption.step).toBe("share");

@@ -46,6 +46,22 @@ services:
         sync: false
       - key: TIKTOK_CLIENT_SECRET
         sync: false
+      - key: FACEBOOK_APP_ID
+        sync: false
+      - key: FACEBOOK_APP_SECRET
+        sync: false
+      - key: MEEVO_APP_ID
+        sync: false
+      - key: MEEVO_APP_SECRET
+        sync: false
+      - key: MEEVO_TENANT_ID
+        sync: false
+      - key: MEEVO_LOCATION_ID
+        sync: false
+      - key: MEEVO_API_BASE
+        sync: false
+      - key: MEEVO_TOKEN_URL
+        sync: false
       - key: NOTIFY_DRY_RUN
         value: "true"
       - key: EMAIL_FROM

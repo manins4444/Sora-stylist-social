@@ -89,7 +89,15 @@ export default function CaptureScreen() {
       .then(applyView)
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not open this visit."));
     void fetchSocialStatus()
-      .then((status) => setBothConnected(Boolean(status.instagram && status.tiktok && status.instagramReady && status.tiktokReady)))
+      .then((status) =>
+        setBothConnected(
+          Boolean(
+            (status.instagram && status.instagramReady) ||
+              (status.tiktok && status.tiktokReady) ||
+              (status.facebook && status.facebookReady),
+          ),
+        ),
+      )
       .catch(() => setBothConnected(false));
   }, [appointmentId]);
 
@@ -207,7 +215,7 @@ export default function CaptureScreen() {
     }
   }
 
-  async function shareTo(platform: "instagram" | "tiktok" | "both") {
+  async function shareTo(platform: "instagram" | "tiktok" | "both" | "connected") {
     if (!view) return;
     setBusy(true);
     setError(null);
@@ -223,7 +231,7 @@ export default function CaptureScreen() {
       const direct = await publishPost(view.appointmentId, platform);
       if ((direct.mode === "posted" || direct.mode === "partial") && direct.view) {
         applyView(direct.view);
-        setShareNote(platform === "both" ? "Posted to Instagram and TikTok." : platform === "instagram" ? "Posted to Instagram." : "Posted to TikTok.");
+        setShareNote(platform === "both" || platform === "connected" ? "Posted to the connected accounts." : platform === "instagram" ? "Posted to Instagram." : "Posted to TikTok.");
         setShareStep(platform === "instagram" ? "tiktok" : "instagram");
         setBusy(false);
         return;
@@ -307,8 +315,16 @@ export default function CaptureScreen() {
         <Muted>{view.timeLabel}</Muted>
         {error ? <ErrorText>{error}</ErrorText> : null}
 
-        {step === "before" ? (
-          <CameraStage shutterLabel="Take before photo" ghostUri={null} busy={busy} onCapture={(media) => void upload("before", media)} />
+        {step === "before" || step === "consent" || step === "after" ? (
+          <View style={step === "consent" ? styles.hiddenCamera : null}>
+            {step === "after" ? <Text style={styles.lead}>Line up the same chair, distance, and angle with the faded before shot.</Text> : null}
+            <CameraStage
+              shutterLabel={step === "after" ? "Take after photo" : "Take before photo"}
+              ghostUri={step === "after" ? ghostUri : null}
+              busy={busy}
+              onCapture={(media) => void upload(step === "after" ? "after" : "before", media)}
+            />
+          </View>
         ) : null}
 
         {step === "consent" ? (
@@ -322,15 +338,14 @@ export default function CaptureScreen() {
               <View style={[styles.radio, likeness === "back_of_head" ? styles.radioOn : null]} />
               <Text style={styles.choiceLabel}>Back of the head only</Text>
             </Pressable>
-            <Pressable style={styles.check} onPress={() => setAgreed((value) => !value)}>
-              <View style={[styles.box, agreed ? styles.boxOn : null]} />
-              <Text style={styles.choiceLabel}>The client has read this and agrees.</Text>
-            </Pressable>
             <SignaturePad onChange={setSignature} />
             <Button
-              label="Save consent"
-              disabled={!canSaveConsent({ agreed, signature, likeness }) || busy}
-              onPress={() => void grant()}
+              label="Client agrees"
+              disabled={!canSaveConsent({ agreed: true, signature, likeness }) || busy}
+              onPress={() => {
+                setAgreed(true);
+                void grant();
+              }}
             />
             {confirmDecline ? (
               <View style={styles.card}>
@@ -345,17 +360,7 @@ export default function CaptureScreen() {
           </View>
         ) : null}
 
-        {step === "after" ? (
-          <View>
-            <Text style={styles.lead}>Line up the same chair, distance, and angle with the faded before shot.</Text>
-            <CameraStage
-              shutterLabel="Take after photo"
-              ghostUri={ghostUri}
-              busy={busy}
-              onCapture={(media) => void upload("after", media)}
-            />
-          </View>
-        ) : null}
+        {null}
 
         {step === "caption" ? (
           <View style={styles.stack}>
@@ -397,7 +402,7 @@ export default function CaptureScreen() {
               <ErrorText>Consent was withdrawn. Delete the post by hand. This app cannot remove it.</ErrorText>
             ) : null}
             {!view.manualTakedown && shareStep === "instagram" && bothConnected ? (
-              <Button label="Post to Instagram and TikTok" disabled={busy} onPress={() => void shareTo("both")} />
+              <Button label="Post to connected accounts" disabled={busy} onPress={() => void shareTo("connected")} />
             ) : null}
             {!view.manualTakedown && shareStep === "instagram" && !bothConnected ? (
               <Button label="Share to Instagram" disabled={busy} onPress={() => void shareTo("instagram")} />
@@ -407,6 +412,7 @@ export default function CaptureScreen() {
             ) : null}
             <Text numberOfLines={captionOpen ? undefined : 2}>{captionOpen ? view.chosenText : captionPreview(view.chosenText)}</Text>
             <Button label={captionOpen ? "Hide full caption" : "Show full caption"} kind="ghost" onPress={() => setCaptionOpen((open) => !open)} />
+            <Button label="Change caption" kind="secondary" onPress={() => setOverride("caption")} />
             {view.honestEdit ? <Text style={styles.ok}>Same lighting fix on both shots. No beauty filter.</Text> : null}
             {copied ? <Text style={styles.ok}>Caption copied. Paste it if the other app asks.</Text> : null}
             {shareNote ? <Text style={styles.ok}>{shareNote}</Text> : null}
@@ -524,7 +530,7 @@ export default function CaptureScreen() {
                 <Button label="Download the picture" kind="secondary" onPress={() => void download("composite")} />
                 <Button label="Download before" kind="secondary" onPress={() => void download("before")} />
                 <Button label="Download after" kind="secondary" onPress={() => void download("after")} />
-                <Button label="Connect Instagram or TikTok" kind="secondary" onPress={() => router.push("/accounts")} />
+                <Button label="Connections" kind="secondary" onPress={() => router.push("/settings")} />
               </View>
             ) : null}
           </View>
@@ -593,4 +599,5 @@ const styles = StyleSheet.create({
   side: { width: "100%", borderRadius: 18, backgroundColor: "#111" },
   ok: { color: colors.good, fontWeight: "800" },
   h2: { fontSize: 24, fontWeight: "600" },
+  hiddenCamera: { height: 0, overflow: "hidden", opacity: 0 },
 });
