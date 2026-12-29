@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export function LoginForm({ showHints }: { showHints: boolean }) {
+export function LoginForm({ showHints, nextPath }: { showHints: boolean; nextPath?: string | null }) {
   const [staffCode, setStaffCode] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export function LoginForm({ showHints }: { showHints: boolean }) {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ staffCode, pin }),
+        body: JSON.stringify({ staffCode, pin, next: nextPath ?? undefined }),
       });
       const data = (await response.json()) as { error?: string; redirect?: string };
       if (!response.ok || !data.redirect) {

@@ -1,6 +1,7 @@
 import { readPublicMedia } from "@/lib/social/oauth-state";
 import { readPhoto, type ReadableMediaKind } from "@/lib/capture/actions";
 import { jsonError } from "@/lib/http";
+import { publicMediaAllowed } from "@/lib/privacy/public-media";
 import type { SessionPayload } from "@/lib/session-token";
 
 export const runtime = "nodejs";
@@ -11,6 +12,7 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
   const { token } = await context.params;
   const parsed = await readPublicMedia(token);
   if (!parsed || !KINDS.includes(parsed.kind as ReadableMediaKind)) return jsonError("That file is not available.", 404);
+  if (!(await publicMediaAllowed(parsed.tenantId, parsed.appointmentId))) return jsonError("That file is not available.", 404);
   const session: SessionPayload = {
     stylistId: "public",
     tenantId: parsed.tenantId,
@@ -21,6 +23,6 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
   const photo = await readPhoto(session, parsed.appointmentId, parsed.kind as ReadableMediaKind);
   if (!photo) return jsonError("That file is not available.", 404);
   return new Response(new Uint8Array(photo.bytes), {
-    headers: { "Content-Type": photo.mimeType, "Cache-Control": "private, max-age=60" },
+    headers: { "Content-Type": photo.mimeType, "Cache-Control": "private, max-age=30" },
   });
 }

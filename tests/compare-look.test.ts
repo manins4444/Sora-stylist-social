@@ -17,6 +17,7 @@ describe("stylist look and posting helpers", () => {
     expect(chosenOutput(look, false)).toBe("picture");
     expect(chosenOutput(look, true)).toBe("video");
     expect(chosenOutput(parseLook({ output: "picture" }), true)).toBe("picture");
+    expect(chosenOutput(parseLook({ output: "video" }), false)).toBe("video");
   });
 
   it("builds stacked and square pictures", async () => {
@@ -40,7 +41,11 @@ describe("stylist look and posting helpers", () => {
 
   it("suggests a TikTok username and never sends mail in tests", async () => {
     expect(suggestedTikTokUsername("Alicia Vega")).toBe("aliciavegahair");
+    const previous = process.env.NOTIFY_DRY_RUN;
+    delete process.env.NOTIFY_DRY_RUN;
     expect(notifyDryRun()).toBe(true);
+    if (previous === undefined) delete process.env.NOTIFY_DRY_RUN;
+    else process.env.NOTIFY_DRY_RUN = previous;
     const result = await sendNotice({
       channel: "email",
       email: "stylist@example.com",

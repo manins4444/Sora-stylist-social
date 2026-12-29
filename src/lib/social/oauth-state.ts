@@ -25,6 +25,21 @@ export async function signPublicMedia(input: { tenantId: string; appointmentId: 
   return new SignJWT(input).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("30m").sign(secret());
 }
 
+export async function signShareLink(input: { tenantId: string; appointmentId: string }): Promise<string> {
+  return new SignJWT({ ...input, purpose: "compare" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("7d").sign(secret());
+}
+
+export async function readShareLink(token: string): Promise<{ tenantId: string; appointmentId: string } | null> {
+  try {
+    const { payload } = await jwtVerify(token, secret());
+    if (payload.purpose !== "compare") return null;
+    if (typeof payload.tenantId !== "string" || typeof payload.appointmentId !== "string") return null;
+    return { tenantId: payload.tenantId, appointmentId: payload.appointmentId };
+  } catch {
+    return null;
+  }
+}
+
 export async function readPublicMedia(token: string): Promise<{ tenantId: string; appointmentId: string; kind: string } | null> {
   try {
     const { payload } = await jwtVerify(token, secret());

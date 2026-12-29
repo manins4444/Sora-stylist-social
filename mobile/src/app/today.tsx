@@ -81,6 +81,7 @@ export default function TodayScreen() {
         ) : null}
         <Button label="Your posts" kind="secondary" onPress={() => router.push("/dashboard")} />
         <Button label="Instagram and TikTok" kind="secondary" onPress={() => router.push("/accounts")} />
+        <Button label="Save recent pictures" kind="secondary" onPress={() => router.push("/recent")} />
 
         <View style={styles.hot}>
           <Eyebrow>No appointment needed</Eyebrow>

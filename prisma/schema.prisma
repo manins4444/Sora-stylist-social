@@ -68,6 +68,7 @@ model Stylist {
   notifyEmailEnc String @default("")
   notifyPhoneEnc String @default("")
   weeklyOptOut Boolean @default(false)
+  defaultLookJson Json @default("{}")
 
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   location          Location           @relation(fields: [locationId], references: [id])
@@ -134,7 +135,10 @@ model CaptureJob {
   stylistId     String   @db.Uuid
   state         String   @default("open")
   lookJson      Json     @default("{}")
+  lookHistoryJson Json   @default("[]")
   photoMetricsJson Json?
+  shareToken    String   @default("")
+  shareExpiresAt DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -338,6 +342,9 @@ model WeeklyReport {
   stylistId  String   @db.Uuid
   weekStart  DateTime
   payloadJson Json
+  noticeSentAt DateTime?
+  messageSentAt DateTime?
+  pushSentAt DateTime?
   createdAt  DateTime @default(now())
 
   tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)

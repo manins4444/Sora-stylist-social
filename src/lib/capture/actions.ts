@@ -23,7 +23,8 @@ import {
   resolveConsent,
   type Likeness,
 } from "@/lib/consent/policy";
-import { parseLook, chosenOutput } from "@/lib/compare/look";
+import { parseLook, parseLookHistory, chosenOutput, resetFraming, DEFAULT_LOOK } from "@/lib/compare/look";
+import { composeStillReveal } from "@/lib/media/still-video";
 import { applyHonestFix, editsMatch, HONEST_FIX, signatureHasInk } from "@/lib/media/edit";
 import { composeLook } from "@/lib/media/compose-look";
 import { measurePhoto } from "@/lib/media/metrics";
@@ -170,6 +171,7 @@ async function ensureJob(tx: Tx, appointment: Detail): Promise<string> {
       appointmentId: appointment.id,
       stylistId: appointment.stylistId,
       state: "open",
+      lookJson: parseLook((await tx.stylist.findFirst({ where: { id: appointment.stylistId }, select: { defaultLookJson: true } }))?.defaultLookJson),
     },
   });
   return created.id;
@@ -199,7 +201,10 @@ async function refreshComposite(tx: Tx, tenantId: string, captureJobId: string):
   const afterPoster = await tx.mediaAsset.findFirst({ where: { captureJobId, kind: "after_poster", deletedAt: null } });
   const job = await tx.captureJob.findFirst({ where: { id: captureJobId, tenantId } });
   const look = parseLook(job?.lookJson);
-  const composed = await composeLook(stillBytes(before, beforePoster), stillBytes(after, afterPoster), look);
+  const stylist = await tx.stylist.findFirst({ where: { id: job?.stylistId ?? "", tenantId }, select: { displayName: true, igHandle: true } });
+  const tenant = await tx.tenant.findFirst({ where: { id: tenantId }, select: { name: true } });
+  const mark = stylist?.igHandle?.trim() || stylist?.displayName || tenant?.name || "Salon Sora";
+  const composed = await composeLook(stillBytes(before, beforePoster), stillBytes(after, afterPoster), look, mark);
   const bytes = composed.bytes;
   await putPhoto(tx, {
     tenantId,
@@ -242,20 +247,27 @@ async function refreshReel(tenantId: string, captureJobId: string): Promise<void
     (after!.mediaType === "video" || after!.mimeType.startsWith("video/"));
   const job = await withTenant(tenantId, (tx) => tx.captureJob.findFirst({ where: { id: captureJobId, tenantId } }));
   const look = parseLook(job?.lookJson);
-  if (!bothVideos || !before || !after || chosenOutput(look, true) !== "video") {
+  if (!before || !after || chosenOutput(look, bothVideos) !== "video") {
     await withTenant(tenantId, (tx) => retireKinds(tx, captureJobId, ["reel"]));
     return;
   }
   const beforePoster = assets.find((item) => item.kind === "before_poster" && item.byteSize > 0);
   const afterPoster = assets.find((item) => item.kind === "after_poster" && item.byteSize > 0);
-  if (!beforePoster || !afterPoster) throw new ActionError("Could not build the transformation reel.", 500);
-  const reel =
-    look.videoStyle === "reel"
+  const beforeStill = beforePoster ? Buffer.from(beforePoster.bytes) : Buffer.from(before.bytes);
+  const afterStill = afterPoster ? Buffer.from(afterPoster.bytes) : Buffer.from(after.bytes);
+  const reel = !bothVideos
+    ? await composeStillReveal({
+        before: beforeStill,
+        after: afterStill,
+        style: look.videoStyle === "fade" ? "fade" : "wipe",
+        seconds: look.videoSeconds,
+      })
+    : look.videoStyle === "reel"
       ? await composeTransformationReel({
           beforeVideo: Buffer.from(before.bytes),
           afterVideo: Buffer.from(after.bytes),
-          beforePoster: Buffer.from(beforePoster.bytes),
-          afterPoster: Buffer.from(afterPoster.bytes),
+          beforePoster: beforeStill,
+          afterPoster: afterStill,
         })
       : await composeWipeVideo({
           before: Buffer.from(before.bytes),
@@ -502,6 +514,7 @@ export async function startWalkInCapture(session: SessionPayload, input: WalkInI
         appointmentId: appointment.id,
         stylistId: stylist.id,
         state: "open",
+        lookJson: parseLook((await tx.stylist.findFirst({ where: { id: stylist.id }, select: { defaultLookJson: true } }))?.defaultLookJson),
       },
     });
     await writeAudit(tx, {
@@ -722,11 +735,51 @@ export async function saveLook(session: SessionPayload, appointmentId: string, l
   if (!appointment.captureJob) throw new ActionError("Take the photos first.", 409);
   const look = parseLook(lookInput);
   await withTenant(session.tenantId, async (tx) => {
-    await tx.captureJob.update({ where: { id: appointment.captureJob!.id }, data: { lookJson: look } });
+    const current = await tx.captureJob.findFirst({ where: { id: appointment.captureJob!.id, tenantId: session.tenantId } });
+    const history = parseLookHistory(current?.lookHistoryJson);
+    history.push(parseLook(current?.lookJson));
+    await tx.captureJob.update({
+      where: { id: appointment.captureJob!.id },
+      data: { lookJson: look, lookHistoryJson: history.slice(-12) },
+    });
     await refreshComposite(tx, session.tenantId, appointment.captureJob!.id);
   });
   await refreshReel(session.tenantId, appointment.captureJob.id);
   return getCaptureView(session, appointmentId);
+}
+
+export async function undoLook(session: SessionPayload, appointmentId: string): Promise<CaptureView> {
+  const appointment = await requireAppointment(session, appointmentId, true);
+  if (!appointment.captureJob) throw new ActionError("Take the photos first.", 409);
+  await withTenant(session.tenantId, async (tx) => {
+    const current = await tx.captureJob.findFirst({ where: { id: appointment.captureJob!.id, tenantId: session.tenantId } });
+    const history = parseLookHistory(current?.lookHistoryJson);
+    const previous = history.pop();
+    if (!previous) throw new ActionError("There is nothing to undo.", 409);
+    await tx.captureJob.update({ where: { id: appointment.captureJob!.id }, data: { lookJson: previous, lookHistoryJson: history } });
+    await refreshComposite(tx, session.tenantId, appointment.captureJob!.id);
+  });
+  await refreshReel(session.tenantId, appointment.captureJob.id);
+  return getCaptureView(session, appointmentId);
+}
+
+export async function resetLook(session: SessionPayload, appointmentId: string): Promise<CaptureView> {
+  return saveLook(session, appointmentId, DEFAULT_LOOK);
+}
+
+export async function autoEnhanceLook(session: SessionPayload, appointmentId: string): Promise<CaptureView> {
+  const appointment = await requireAppointment(session, appointmentId, true);
+  if (!appointment.captureJob) throw new ActionError("Take the photos first.", 409);
+  const metrics = appointment.captureJob.photoMetricsJson as { before?: { brightness?: number }; after?: { brightness?: number } } | null;
+  const before = metrics?.before?.brightness ?? 0.5;
+  const after = metrics?.after?.brightness ?? 0.5;
+  const target = (before + after) / 2;
+  const look = resetFraming(parseLook(appointment.captureJob.lookJson));
+  return saveLook(session, appointmentId, {
+    ...look,
+    enhanceBefore: before > 0 ? Math.min(1.2, Math.max(0.85, target / before)) : 1,
+    enhanceAfter: after > 0 ? Math.min(1.2, Math.max(0.85, target / after)) : 1,
+  });
 }
 
 export async function recordShare(

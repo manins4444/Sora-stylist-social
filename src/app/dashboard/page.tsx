@@ -15,7 +15,7 @@ export default async function DashboardPage() {
       <p className="lead">A simple look at what you posted and how those posts are doing.</p>
       <section className="card">
         <p>
-          <strong>{report.posts}</strong> posts
+          <strong>{report.posts}</strong> posts this week. Last week: {report.lastWeekPosts}.
         </p>
         {report.engagementReady ? (
           <p>

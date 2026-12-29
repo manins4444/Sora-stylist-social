@@ -18,6 +18,8 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/cron/prompts" ||
     pathname === "/api/cron/weekly" ||
     pathname.startsWith("/api/public/media/") ||
+    pathname.startsWith("/api/public/compare/") ||
+    pathname.startsWith("/compare/") ||
     pathname === "/api/social/instagram/callback" ||
     pathname === "/api/social/tiktok/callback"
   ) {
@@ -32,6 +34,7 @@ export async function middleware(request: NextRequest) {
     }
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    url.searchParams.set("next", pathname);
     const response = NextResponse.redirect(url);
     response.cookies.delete(SESSION_COOKIE);
     return response;

@@ -56,6 +56,7 @@ export async function readSocialAccount(session: SessionPayload, platform: Socia
     username: row.username,
     accessToken,
     refreshToken: row.refreshTokenEnc ? decryptString(row.refreshTokenEnc) : null,
+    expiresAt: row.expiresAt,
   };
 }
 

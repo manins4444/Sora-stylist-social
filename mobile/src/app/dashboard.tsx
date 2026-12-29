@@ -55,7 +55,8 @@ export default function DashboardScreen() {
         {error ? <ErrorText>{error}</ErrorText> : null}
         {report ? (
           <View style={styles.card}>
-            <Text style={styles.stat}>{report.posts} posts</Text>
+            <Text style={styles.stat}>{report.posts} posts this week</Text>
+            <Text>Last week: {report.lastWeekPosts} posts.</Text>
             {report.engagementReady ? (
               <Text>
                 Likes {countLabel(report.likes, "not in yet")}. Comments {countLabel(report.comments, "not in yet")}. Views{" "}

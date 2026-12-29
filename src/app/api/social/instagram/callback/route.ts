@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { saveSocialAccount } from "@/lib/social/accounts";
 import { appUrl, instagramRedirectUri } from "@/lib/social/config";
 import { readOAuthState } from "@/lib/social/oauth-state";
+import { exchangeInstagramLongLived } from "@/lib/social/tokens";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -23,8 +24,10 @@ export async function GET(request: Request) {
   if (!tokenRes.ok || !tokenJson.access_token) {
     return NextResponse.redirect(`${appUrl()}/today`);
   }
-  const meRes = await fetch(`https://graph.instagram.com/v21.0/me?fields=id,username&access_token=${encodeURIComponent(tokenJson.access_token)}`);
-  const me = (await meRes.json()) as { id?: string; username?: string };
+  const longLived = await exchangeInstagramLongLived(tokenJson.access_token);
+  const accessToken = longLived?.accessToken ?? tokenJson.access_token;
+  const meRes = await fetch(`https://graph.instagram.com/v26.0/me?fields=user_id,username&access_token=${encodeURIComponent(accessToken)}`);
+  const me = (await meRes.json()) as { id?: string; user_id?: string; username?: string };
   await saveSocialAccount(
     {
       stylistId: parsed.stylistId,
@@ -35,9 +38,10 @@ export async function GET(request: Request) {
     },
     {
       platform: "instagram",
-      platformUserId: String(me.id ?? tokenJson.user_id ?? ""),
+      platformUserId: String(me.user_id ?? me.id ?? tokenJson.user_id ?? ""),
       username: me.username ?? "",
-      accessToken: tokenJson.access_token,
+      accessToken,
+      expiresAt: longLived?.expiresAt ?? null,
     },
   );
   return new NextResponse("Instagram is connected. You can close this page and go back to Salon Sora.", {

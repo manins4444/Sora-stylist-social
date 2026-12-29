@@ -143,10 +143,29 @@ export async function saveLook(appointmentId: string, look: Record<string, unkno
   return data.view;
 }
 
+export async function lookAction(appointmentId: string, action: "undo" | "reset" | "enhance"): Promise<CaptureView> {
+  const data = await request<{ view?: CaptureView }>(`/api/capture/${appointmentId}/look`, {
+    method: "POST",
+    body: JSON.stringify({ action }),
+  });
+  if (!data.view) throw new ApiError("Could not update the look.", 500);
+  return data.view;
+}
+
+export async function saveDefaultLook(look: Record<string, unknown>): Promise<void> {
+  await request("/api/look/default", { method: "POST", body: JSON.stringify(look) });
+}
+
+export async function createShareLink(appointmentId: string): Promise<string> {
+  const data = await request<{ url?: string }>(`/api/capture/${appointmentId}/share-link`, { method: "POST" });
+  if (!data.url) throw new ApiError("Could not make that link.", 500);
+  return data.url;
+}
+
 export async function publishPost(
   appointmentId: string,
-  platform: "instagram" | "tiktok",
-): Promise<{ mode: "posted" | "handoff"; reason?: string; view?: CaptureView }> {
+  platform: "instagram" | "tiktok" | "both",
+): Promise<{ mode: "posted" | "partial" | "handoff"; reason?: string; view?: CaptureView }> {
   return request(`/api/capture/${appointmentId}/publish`, {
     method: "POST",
     body: JSON.stringify({ platform }),

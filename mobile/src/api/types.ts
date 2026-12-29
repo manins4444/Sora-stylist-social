@@ -49,6 +49,12 @@ export type CaptureView = {
     background: string;
     output: string;
     videoStyle: string;
+    zoomBefore?: number;
+    zoomAfter?: number;
+    offsetBeforeX?: number;
+    offsetAfterX?: number;
+    swapped?: boolean;
+    watermark?: boolean;
   };
   output?: "picture" | "video";
 };
@@ -63,6 +69,7 @@ export type SocialStatus = {
 
 export type DashboardReport = {
   posts: number;
+  lastWeekPosts: number;
   likes: number | null;
   comments: number | null;
   views: number | null;
