@@ -25,6 +25,9 @@ export default async function TodayPage() {
       </header>
       <p className="lede">{book.label}</p>
       <p>{session.name}</p>
+      <p>
+        <Link href="/dashboard">Your posts</Link>
+      </p>
       <WalkInCapture services={book.services} />
       <PushOptIn />
       <section>

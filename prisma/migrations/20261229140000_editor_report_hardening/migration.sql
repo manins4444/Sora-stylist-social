@@ -1,0 +1,7 @@
+ALTER TABLE "Stylist" ADD COLUMN "defaultLookJson" JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE "CaptureJob" ADD COLUMN "lookHistoryJson" JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE "CaptureJob" ADD COLUMN "shareToken" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "CaptureJob" ADD COLUMN "shareExpiresAt" TIMESTAMP(3);
+ALTER TABLE "WeeklyReport" ADD COLUMN "noticeSentAt" TIMESTAMP(3);
+ALTER TABLE "WeeklyReport" ADD COLUMN "messageSentAt" TIMESTAMP(3);
+ALTER TABLE "WeeklyReport" ADD COLUMN "pushSentAt" TIMESTAMP(3);

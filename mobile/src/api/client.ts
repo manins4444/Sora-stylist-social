@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import { File } from "expo-file-system";
 import { apiBaseUrl } from "@/api/config";
 import { readToken } from "@/api/session-store";
-import type { CaptureView, CapturedMedia, Likeness, SessionInfo, TodayBook } from "@/api/types";
+import type { CaptureView, CapturedMedia, DashboardReport, Likeness, SessionInfo, SocialStatus, TodayBook } from "@/api/types";
 
 export class ApiError extends Error {
   constructor(
@@ -124,13 +124,78 @@ export async function saveCaption(appointmentId: string, captionId: string, text
 export async function recordShare(
   appointmentId: string,
   outcome: "handed_off" | "downloaded" | "cancelled",
+  channel: "instagram_share_sheet" | "tiktok_share_sheet" = "instagram_share_sheet",
 ): Promise<CaptureView> {
   const data = await request<{ view?: CaptureView }>(`/api/capture/${appointmentId}/share`, {
     method: "POST",
-    body: JSON.stringify({ outcome }),
+    body: JSON.stringify({ outcome, channel }),
   });
   if (!data.view) throw new ApiError("Could not log the share.", 500);
   return data.view;
+}
+
+export async function saveLook(appointmentId: string, look: Record<string, unknown>): Promise<CaptureView> {
+  const data = await request<{ view?: CaptureView }>(`/api/capture/${appointmentId}/look`, {
+    method: "POST",
+    body: JSON.stringify(look),
+  });
+  if (!data.view) throw new ApiError("Could not update the look.", 500);
+  return data.view;
+}
+
+export async function lookAction(appointmentId: string, action: "undo" | "reset" | "enhance"): Promise<CaptureView> {
+  const data = await request<{ view?: CaptureView }>(`/api/capture/${appointmentId}/look`, {
+    method: "POST",
+    body: JSON.stringify({ action }),
+  });
+  if (!data.view) throw new ApiError("Could not update the look.", 500);
+  return data.view;
+}
+
+export async function saveDefaultLook(look: Record<string, unknown>): Promise<void> {
+  await request("/api/look/default", { method: "POST", body: JSON.stringify(look) });
+}
+
+export async function createShareLink(appointmentId: string): Promise<string> {
+  const data = await request<{ url?: string }>(`/api/capture/${appointmentId}/share-link`, { method: "POST" });
+  if (!data.url) throw new ApiError("Could not make that link.", 500);
+  return data.url;
+}
+
+export async function publishPost(
+  appointmentId: string,
+  platform: "instagram" | "tiktok" | "both",
+): Promise<{ mode: "posted" | "partial" | "handoff"; reason?: string; view?: CaptureView }> {
+  return request(`/api/capture/${appointmentId}/publish`, {
+    method: "POST",
+    body: JSON.stringify({ platform }),
+  });
+}
+
+export async function fetchSocialStatus(): Promise<SocialStatus> {
+  return request<SocialStatus>("/api/social/status");
+}
+
+export async function startSocialConnect(platform: "instagram" | "tiktok"): Promise<string> {
+  const data = await request<{ url?: string }>(`/api/social/${platform}/start`);
+  if (!data.url) throw new ApiError("Could not start the account connection.", 500);
+  return data.url;
+}
+
+export async function fetchDashboard(): Promise<DashboardReport> {
+  return request<DashboardReport>("/api/dashboard");
+}
+
+export async function saveDashboardPreferences(input: {
+  channel?: string;
+  email?: string;
+  phone?: string;
+  weeklyOptOut?: boolean;
+}): Promise<void> {
+  await request("/api/dashboard/preferences", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export async function authHeaderMap(): Promise<Record<string, string>> {

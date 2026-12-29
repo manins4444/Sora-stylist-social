@@ -38,6 +38,52 @@ export type CaptureView = {
   variants: CaptionCard[];
   chosenText: string | null;
   shareStatus: string | null;
+  look?: {
+    template: string;
+    layout: string;
+    shape: string;
+    labels: boolean;
+    beforeLabel: string;
+    afterLabel: string;
+    divider: string;
+    background: string;
+    output: string;
+    videoStyle: string;
+    zoomBefore?: number;
+    zoomAfter?: number;
+    offsetBeforeX?: number;
+    offsetBeforeY?: number;
+    offsetAfterX?: number;
+    offsetAfterY?: number;
+    swapped?: boolean;
+    watermark?: boolean;
+  };
+  output?: "picture" | "video";
+};
+
+export type SocialStatus = {
+  instagramReady: boolean;
+  tiktokReady: boolean;
+  instagram: { platform: string; username: string } | null;
+  tiktok: { platform: string; username: string } | null;
+  suggestedTikTokUsername: string;
+};
+
+export type DashboardReport = {
+  posts: number;
+  lastWeekPosts: number;
+  likes: number | null;
+  comments: number | null;
+  views: number | null;
+  shares: number | null;
+  engagementReady: boolean;
+  tips: string[];
+  comparedWithSalon: boolean;
+  notices: { id: string; title: string; body: string; createdAt: string }[];
+  notifyChannel: string;
+  weeklyOptOut: boolean;
+  hasEmail: boolean;
+  hasPhone: boolean;
 };
 
 export type TodayCard = {

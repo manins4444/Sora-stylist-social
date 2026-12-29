@@ -1,8 +1,8 @@
 # Salon Sora stylist social
 
-Mobile web app for Salon Sora (Boca Raton, America/New_York, Meevo tenant 102884). A stylist signs in, sees today's appointments, takes a before shot and an after shot with a ghost overlay, collects a signed client consent, picks a caption, and hands the photos or reel to Instagram through the phone's share sheet. Tap the shutter for a photo, or hold it to record a short video.
+Mobile web app and Expo phone app for Salon Sora (Boca Raton, America/New_York, Meevo tenant 102884). A stylist signs in, sees today's appointments, takes a before shot and an after shot with a ghost overlay, collects a signed client consent, picks a caption, and shares a picture or short video. Tap the shutter for a photo, or hold it to record a short video.
 
-Posts go only to the stylist's own Instagram. There is no Instagram Graph API posting, no TikTok, no salon-account posting, and no approval queue. The 15-minute reminder is a Web Push on the installed app, with an in-app Up next list when push is off. No SMS.
+Posts go to the stylist's own Instagram and TikTok. Direct posting uses each stylist's official account connection when the salon has approved developer apps. Until then, the phone share sheet is the fallback: Instagram first, then TikTok with the same file and caption. There is no salon-account posting and no approval queue. The 15-minute reminder is a Web Push on the installed app, with an in-app Up next list when push is off. Weekly reports can send an in-app notice plus email or text when a provider is configured. Development and tests do not send real email or texts.
 
 Other salons (Avant Garde, for example) can be added later. Every tenant-owned table has `tenantId`.
 
@@ -68,6 +68,12 @@ curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://YOUR_APP/api/cron/p
 
 Opening Today also sends any reminder that is already due for that stylist.
 
+The weekly report uses the same secret:
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://YOUR_APP/api/cron/weekly
+```
+
 ## Render
 
 `render.yaml` is a free web service. Create a Neon database and set the env vars below in the Render dashboard. Do not commit real values.
@@ -97,6 +103,11 @@ Then set each stylist’s PIN in Manager → Stylists. Turn `DEMO_TOOLS` off.
 | `VAPID_SUBJECT` | no | `mailto:` contact |
 | `DEMO_TOOLS` | no | `false` on a real salon |
 | `DEMO_HINTS` | no | `false` in production so the login screen does not show demo PINs |
+| `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` | no | Meta app for Instagram Login and Content Publishing. Empty keeps the share-sheet fallback |
+| `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | no | TikTok developer app for Login Kit and Content Posting. Empty keeps the share-sheet fallback |
+| `NOTIFY_DRY_RUN` | no | Keep `true` until production email or SMS is ready. Tests never send |
+| `RESEND_API_KEY` / `EMAIL_FROM` | no | Weekly email through Resend |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM` | no | Weekly text through Twilio |
 
 ## Meevo import
 
@@ -162,4 +173,5 @@ Do not submit this app to the App Store from this repository. A TestFlight build
 - Attorney-approved release and disclosure wording.
 - A restricted database role so RLS applies on Neon.
 - Spanish captions and booking-click attribution.
-- Instagram auto-post, TikTok, salon-account posting, and an approval queue are out of scope on purpose.
+- Salon-account posting and an approval queue are out of scope on purpose.
+- Direct Instagram and TikTok posting stays behind official app review. The share-sheet path works without those approvals.

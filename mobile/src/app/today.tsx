@@ -7,6 +7,7 @@ import { clearSession } from "@/api/session-store";
 import type { TodayBook, TodayCard } from "@/api/types";
 import { Button, ErrorText, Eyebrow, Field, Muted, Title } from "@/components/ui";
 import { appointmentActionLabel } from "@/lib/flow";
+import { registerPhonePush } from "@/lib/push";
 import { colors, radius } from "@/theme";
 
 export default function TodayScreen() {
@@ -21,6 +22,7 @@ export default function TodayScreen() {
     setError(null);
     try {
       setBook(await fetchToday());
+      void registerPhonePush(false).catch(() => undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load today's book.");
     }
@@ -79,6 +81,10 @@ export default function TodayScreen() {
         {book?.role === "manager" ? (
           <Muted>Manager desk stays on the web app. You can still start a Before & After from this phone.</Muted>
         ) : null}
+        <Button label="Your posts" kind="secondary" onPress={() => router.push("/dashboard")} />
+        <Button label="Instagram and TikTok" kind="secondary" onPress={() => router.push("/accounts")} />
+        <Button label="Save recent pictures" kind="secondary" onPress={() => router.push("/recent")} />
+        <Button label="Turn on phone notices" kind="secondary" onPress={() => void registerPhonePush(true).catch(() => undefined)} />
 
         <View style={styles.hot}>
           <Eyebrow>No appointment needed</Eyebrow>

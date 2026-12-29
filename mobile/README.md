@@ -1,6 +1,6 @@
 # Salon Sora for iPhone
 
-Native Expo client for the Salon Sora stylist social app. Stylists sign in with the same staff code and PIN, see today's book, capture before-and-after photos or short videos, collect a signed consent, pick a caption, and hand the reel or photos to Instagram through the iOS share sheet.
+Native Expo client for iPhone and Android. Stylists sign in with the same staff code and PIN, see today's book, capture before-and-after photos or short videos, collect a signed consent, pick a caption, and share a picture or short video to Instagram and then TikTok.
 
 The web app on Render stays the source of truth. This folder does not change the Render deploy.
 

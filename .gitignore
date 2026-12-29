@@ -15,5 +15,6 @@ mobile/node_modules
 mobile/.expo
 mobile/dist
 mobile/web-build
+public/app
 mobile/ios
 mobile/android

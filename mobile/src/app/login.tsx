@@ -47,7 +47,7 @@ export default function LoginScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Eyebrow>Boca Raton</Eyebrow>
         <Title>Salon Sora</Title>
-        <Muted>Before and after, from your phone to your Instagram.</Muted>
+        <Muted>Before and after, from your phone to Instagram and TikTok.</Muted>
         <View style={styles.card}>
           <Field
             label="Staff code"

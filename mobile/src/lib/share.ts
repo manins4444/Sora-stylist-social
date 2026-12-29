@@ -3,10 +3,14 @@ export function downloadHeaders(tokenHeaders: Record<string, string>): Record<st
   return authorization ? { Authorization: authorization } : {};
 }
 
-export function shareSheetOptions(fileName: string, mimeType: string): { mimeType?: string; UTI?: string; dialogTitle: string } {
+export function shareSheetOptions(
+  fileName: string,
+  mimeType: string,
+  dialogTitle = "Share to Instagram",
+): { mimeType?: string; UTI?: string; dialogTitle: string } {
   const hasExtension = /\.[a-z0-9]+$/i.test(fileName);
   return {
-    dialogTitle: "Share to Instagram",
+    dialogTitle,
     // On iOS, passing mimeType or UTI when the file already has an extension can append a second suffix.
     ...(hasExtension
       ? {}

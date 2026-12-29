@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   } catch {
     return jsonError("That request was blocked.", 403);
   }
-  let body: { staffCode?: string; pin?: string; issueToken?: unknown };
+  let body: { staffCode?: string; pin?: string; issueToken?: unknown; next?: unknown };
   try {
     body = (await request.json()) as { staffCode?: string; pin?: string; issueToken?: unknown };
   } catch {
@@ -89,7 +89,8 @@ export async function POST(request: Request) {
     path: "/",
     maxAge: 60 * 60 * 12,
   });
-  const redirect = stylist.role === "manager" ? "/admin" : "/today";
+  const requested = typeof body.next === "string" && body.next.startsWith("/") && !body.next.startsWith("//") ? body.next : null;
+  const redirect = requested ?? (stylist.role === "manager" ? "/admin" : "/today");
   if (!loginIssuesToken(body)) {
     return Response.json({ redirect });
   }

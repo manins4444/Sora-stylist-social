@@ -6,6 +6,12 @@ const nextConfig: NextConfig = {
   experimental: {
     middlewareClientMaxBodySize: "45mb",
   },
+  async rewrites() {
+    return [
+      { source: "/app", destination: "/app/index.html" },
+      { source: "/app/:path*", destination: "/app/index.html" },
+    ];
+  },
   async headers() {
     return [
       {
@@ -14,7 +20,7 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Permissions-Policy", value: "camera=(self), microphone=()" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(self)" },
         ],
       },
     ];

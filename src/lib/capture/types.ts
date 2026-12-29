@@ -29,6 +29,19 @@ export type CaptureView = {
   variants: CaptionCard[];
   chosenText: string | null;
   shareStatus: string | null;
+  look: {
+    template: string;
+    layout: string;
+    shape: string;
+    labels: boolean;
+    beforeLabel: string;
+    afterLabel: string;
+    divider: string;
+    background: string;
+    output: string;
+    videoStyle: string;
+  };
+  output: "picture" | "video";
 };
 
 export class ActionError extends Error {
