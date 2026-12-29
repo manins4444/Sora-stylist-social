@@ -1,0 +1,73 @@
+{
+  "expo": {
+    "name": "Salon Sora",
+    "slug": "sora-stylist",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "sorastylist",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.salonsora.stylist",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Salon Sora uses the camera to take before and after photos and short videos of hair.",
+        "NSMicrophoneUsageDescription": "Salon Sora uses the microphone when you record a short before or after video.",
+        "NSPhotoLibraryUsageDescription": "Salon Sora can use a photo or video already on this iPhone.",
+        "NSPhotoLibraryAddUsageDescription": "Salon Sora can save a before and after photo or reel to this iPhone."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#7d2e3a",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Salon Sora uses the camera to take before and after photos and short videos of hair.",
+          "microphonePermission": "Salon Sora uses the microphone when you record a short before or after video.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Salon Sora can use a photo or video already on this iPhone.",
+          "cameraPermission": "Salon Sora uses the camera to take before and after photos and short videos of hair."
+        }
+      ],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": false,
+          "supportsPictureInPicture": false
+        }
+      ],
+      "expo-sharing",
+      "expo-secure-store",
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#f3eee7",
+          "image": "./assets/splash-icon.png"
+        }
+      ],
+      "expo-asset"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "replace-after-eas-init"
+      }
+    }
+  }
+}

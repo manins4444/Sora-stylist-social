@@ -138,6 +138,22 @@ Client first names are encrypted and cleared 24 hours after the appointment star
 
 Row Level Security policies are in the database migration. Neon’s owner role bypasses them. To enforce them, connect the app as a role that does not own the tables and does not have `BYPASSRLS`. The app also sets `app.tenant_id` for the transaction and puts `tenantId` on every query.
 
+## iOS app
+
+The native iPhone app lives in `mobile/`. It is an Expo (React Native) client for the same Render API and the same staff code + PIN accounts. The Next.js app and `render.yaml` stay unchanged.
+
+The iOS app talks to `https://sora-stylist-social.onrender.com` by default. Override with `EXPO_PUBLIC_API_URL` for local work.
+
+Sign-in on the phone uses a bearer token. Browser sign-in still uses the `sora_session` cookie. `POST /api/auth/login` still sets that cookie and now also returns `token` for the native client. `GET /api/today` and `GET /api/session` are JSON for the phone. Existing web pages keep working.
+
+```bash
+cd mobile
+npm install
+npx expo start
+```
+
+Do not submit this app to the App Store from this repository. A TestFlight build still needs an Apple Developer team, a confirmed bundle id, and EAS credentials. See `mobile/README.md`.
+
 ## Left for later
 
 - Live Meevo API (webhooks, DDS). The stub is ready to replace.

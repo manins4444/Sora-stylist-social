@@ -1,0 +1,309 @@
+import { useEffect, useRef, useState } from "react";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
+import * as ImagePicker from "expo-image-picker";
+import { useVideoPlayer, VideoView } from "expo-video";
+import { Button } from "@/components/ui";
+import type { CapturedMedia } from "@/api/types";
+import { HOLD_TO_RECORD_MS, VIDEO_CAPTURE_MAX_MS } from "@/lib/flow";
+import { colors } from "@/theme";
+
+function PreviewVideo({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.loop = true;
+  });
+  return <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls contentFit="cover" />;
+}
+
+export function CameraStage({
+  shutterLabel,
+  ghostUri,
+  ghostHeaders,
+  busy,
+  onCapture,
+}: {
+  shutterLabel: string;
+  ghostUri: string | null;
+  ghostHeaders?: Record<string, string>;
+  busy: boolean;
+  onCapture: (media: CapturedMedia) => void;
+}) {
+  const cameraRef = useRef<CameraView>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tickTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startedAt = useRef(0);
+  const holding = useRef(false);
+  const recordingRef = useRef(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const [micPermission, requestMicPermission] = useMicrophonePermissions();
+  const [ready, setReady] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [preview, setPreview] = useState<CapturedMedia | null>(null);
+  const [cameraOff, setCameraOff] = useState(false);
+
+  useEffect(() => {
+    void requestPermission();
+    void requestMicPermission();
+    void ImagePicker.requestMediaLibraryPermissionsAsync();
+  }, [requestPermission, requestMicPermission]);
+
+  useEffect(() => {
+    const camera = cameraRef;
+    return () => {
+      if (holdTimer.current) clearTimeout(holdTimer.current);
+      if (tickTimer.current) clearInterval(tickTimer.current);
+      camera.current?.stopRecording();
+    };
+  }, []);
+
+  function stopTimers() {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (tickTimer.current) clearInterval(tickTimer.current);
+    holdTimer.current = null;
+    tickTimer.current = null;
+  }
+
+  async function takePhoto() {
+    const camera = cameraRef.current;
+    if (!camera || !ready || busy) return;
+    try {
+      const photo = await camera.takePictureAsync({ quality: 0.92, shutterSound: false });
+      if (!photo?.uri) return;
+      onCapture({ uri: photo.uri, mimeType: "image/jpeg", fileName: "capture.jpg", kind: "image" });
+    } catch {
+      setCameraOff(true);
+    }
+  }
+
+  async function startRecording() {
+    const camera = cameraRef.current;
+    if (!camera || recordingRef.current) return;
+    recordingRef.current = true;
+    setRecording(true);
+    startedAt.current = Date.now();
+    setElapsedMs(0);
+    tickTimer.current = setInterval(() => setElapsedMs(Date.now() - startedAt.current), 100);
+    try {
+      const result = await camera.recordAsync({
+        maxDuration: VIDEO_CAPTURE_MAX_MS / 1000,
+        codec: "avc1",
+      });
+      recordingRef.current = false;
+      setRecording(false);
+      stopTimers();
+      if (!result?.uri) return;
+      setPreview({
+        uri: result.uri,
+        mimeType: "video/mp4",
+        fileName: "capture.mp4",
+        kind: "video",
+      });
+    } catch {
+      recordingRef.current = false;
+      setRecording(false);
+      stopTimers();
+    }
+  }
+
+  function onPressIn() {
+    if (!ready || busy || preview) return;
+    holding.current = true;
+    holdTimer.current = setTimeout(() => {
+      if (holding.current) void startRecording();
+    }, HOLD_TO_RECORD_MS);
+  }
+
+  function onPressOut() {
+    if (!holding.current) return;
+    holding.current = false;
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+    if (recordingRef.current) {
+      cameraRef.current?.stopRecording();
+      return;
+    }
+    void takePhoto();
+  }
+
+  async function pickFromLibrary() {
+    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permissionResult.granted) return;
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images", "videos"],
+      quality: 0.92,
+      videoMaxDuration: 15,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    const video = asset.type === "video" || (asset.mimeType ?? "").startsWith("video/");
+    onCapture({
+      uri: asset.uri,
+      mimeType: asset.mimeType || (video ? "video/mp4" : "image/jpeg"),
+      fileName: asset.fileName || (video ? "upload.mp4" : "upload.jpg"),
+      kind: video ? "video" : "image",
+    });
+  }
+
+  const seconds = (elapsedMs / 1000).toFixed(1);
+  const granted = permission?.granted ?? false;
+
+  return (
+    <View>
+      <View style={[styles.viewfinder, recording ? styles.recording : null]}>
+        {preview ? (
+          preview.kind === "video" ? (
+            <PreviewVideo uri={preview.uri} />
+          ) : (
+            <Image source={{ uri: preview.uri }} style={StyleSheet.absoluteFill} />
+          )
+        ) : granted ? (
+          <>
+            <CameraView
+              ref={cameraRef}
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              mode="video"
+              mute
+              videoQuality="720p"
+              onCameraReady={() => setReady(true)}
+              onMountError={() => setCameraOff(true)}
+            />
+            {ghostUri ? (
+              <Image source={{ uri: ghostUri, headers: ghostHeaders }} style={styles.ghost} />
+            ) : (
+              <View style={styles.frame} pointerEvents="none" />
+            )}
+          </>
+        ) : (
+          <Text style={styles.note}>Camera permission is needed for before and after shots.</Text>
+        )}
+        {cameraOff ? <Text style={styles.note}>Camera is off. You can upload a photo or video.</Text> : null}
+        {recording ? (
+          <View style={styles.hud}>
+            <View style={styles.dot} />
+            <Text style={styles.hudText}>Recording {seconds}s</Text>
+          </View>
+        ) : null}
+      </View>
+      <Text style={styles.hint}>Tap for a photo. Hold to record a video up to 12 seconds.</Text>
+      {!micPermission?.granted ? (
+        <Text style={styles.hint}>Microphone access is requested so video recording can start. Clips are saved without salon audio.</Text>
+      ) : null}
+      <View style={styles.dock}>
+        {preview ? (
+          <>
+            <Button
+              label="Use this clip"
+              disabled={busy}
+              onPress={() => {
+                onCapture(preview);
+                setPreview(null);
+              }}
+            />
+            <Button label="Retake" kind="secondary" disabled={busy} onPress={() => setPreview(null)} />
+          </>
+        ) : (
+          <>
+            <Pressable
+              disabled={!ready || busy || !granted}
+              onPressIn={onPressIn}
+              onPressOut={onPressOut}
+              style={[styles.shutter, recording ? styles.shutterRecording : null, !ready || busy || !granted ? styles.disabled : null]}
+              accessibilityLabel={`${shutterLabel}. Tap for a photo, hold to record a video.`}
+            >
+              <Text style={styles.shutterLabel}>{recording ? `Release to stop · ${seconds}s` : shutterLabel}</Text>
+            </Pressable>
+            {!granted ? <Button label="Allow camera" onPress={() => void requestPermission()} /> : null}
+            <Button label="Use a photo or video from this phone" kind="secondary" onPress={() => void pickFromLibrary()} />
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  viewfinder: {
+    aspectRatio: 4 / 5,
+    backgroundColor: "#161311",
+    borderRadius: 24,
+    overflow: "hidden",
+  },
+  recording: {
+    borderWidth: 4,
+    borderColor: "#c0392b",
+  },
+  ghost: {
+    ...StyleSheet.absoluteFill,
+    opacity: 0.4,
+  },
+  frame: {
+    position: "absolute",
+    top: "11%",
+    bottom: "11%",
+    left: "13%",
+    right: "13%",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.9)",
+    borderRadius: 18,
+  },
+  note: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 16,
+    color: colors.white,
+    textAlign: "center",
+  },
+  hud: {
+    position: "absolute",
+    top: 14,
+    left: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(20,12,10,0.72)",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  dot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#ff4d4d",
+  },
+  hudText: {
+    color: colors.white,
+    fontWeight: "800",
+  },
+  hint: {
+    color: colors.muted,
+    marginTop: 10,
+  },
+  dock: {
+    gap: 10,
+    marginTop: 16,
+  },
+  shutter: {
+    minHeight: 60,
+    borderRadius: 999,
+    backgroundColor: colors.accent,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shutterRecording: {
+    backgroundColor: "#8a1f1f",
+  },
+  shutterLabel: {
+    color: colors.white,
+    fontWeight: "800",
+    fontSize: 16,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+});

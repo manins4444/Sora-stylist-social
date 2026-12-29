@@ -1,5 +1,6 @@
 import { ActionError } from "@/lib/capture/types";
-import { assertSameOrigin, jsonError } from "@/lib/http";
+import { readSessionFromRequest } from "@/lib/auth/request-session";
+import { assertSameOrigin, jsonError, withCors } from "@/lib/http";
 import { getSession } from "@/lib/session";
 import type { SessionPayload, SessionRole } from "@/lib/session-token";
 import { withTenant } from "@/lib/with-tenant";
@@ -8,12 +9,12 @@ export async function authed(request: Request, role?: SessionRole): Promise<Sess
   try {
     assertSameOrigin(request);
   } catch {
-    return jsonError("That request was blocked.", 403);
+    return withCors(request, jsonError("That request was blocked.", 403));
   }
-  const session = await getSession();
-  if (!session) return jsonError("Sign in required.", 401);
+  const session = (await readSessionFromRequest(request)) ?? (await getSession());
+  if (!session) return withCors(request, jsonError("Sign in required.", 401));
   if (role && session.role !== role) {
-    return jsonError(role === "manager" ? "Managers only." : "Only a stylist can do that.", 403);
+    return withCors(request, jsonError(role === "manager" ? "Managers only." : "Only a stylist can do that.", 403));
   }
   const active = await withTenant(session.tenantId, (tx) =>
     tx.stylist.findFirst({
@@ -21,7 +22,7 @@ export async function authed(request: Request, role?: SessionRole): Promise<Sess
       select: { id: true },
     }),
   );
-  if (!active) return jsonError("This sign-in is no longer active.", 401);
+  if (!active) return withCors(request, jsonError("This sign-in is no longer active.", 401));
   return session;
 }
 
