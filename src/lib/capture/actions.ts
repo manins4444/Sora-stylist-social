@@ -23,7 +23,11 @@ import {
   resolveConsent,
   type Likeness,
 } from "@/lib/consent/policy";
-import { applyHonestFix, composeSideBySide, editsMatch, HONEST_FIX, signatureHasInk } from "@/lib/media/edit";
+import { parseLook, chosenOutput } from "@/lib/compare/look";
+import { applyHonestFix, editsMatch, HONEST_FIX, signatureHasInk } from "@/lib/media/edit";
+import { composeLook } from "@/lib/media/compose-look";
+import { measurePhoto } from "@/lib/media/metrics";
+import { composeWipeVideo } from "@/lib/media/wipe";
 import { detectMediaKind } from "@/lib/media/detect";
 import { PHOTO_MAX_BYTES, VIDEO_MAX_BYTES } from "@/lib/media/limits";
 import { deleteStoredPhotos, putPhoto, toDbBytes, type MediaType, type PhotoKind } from "@/lib/media/storage";
@@ -142,6 +146,8 @@ export function toCaptureView(appointment: Detail): CaptureView {
     })),
     chosenText: chosen?.text ?? null,
     shareStatus,
+    look: parseLook(job?.lookJson),
+    output: chosenOutput(parseLook(job?.lookJson), mediaTypeOf(before) === "video" && mediaTypeOf(after) === "video"),
   };
 }
 
@@ -191,8 +197,10 @@ async function refreshComposite(tx: Tx, tenantId: string, captureJobId: string):
   if (!before || !after || before.byteSize === 0 || after.byteSize === 0) return;
   const beforePoster = await tx.mediaAsset.findFirst({ where: { captureJobId, kind: "before_poster", deletedAt: null } });
   const afterPoster = await tx.mediaAsset.findFirst({ where: { captureJobId, kind: "after_poster", deletedAt: null } });
-  const bytes = await composeSideBySide(stillBytes(before, beforePoster), stillBytes(after, afterPoster));
-  const meta = await sharp(bytes).metadata();
+  const job = await tx.captureJob.findFirst({ where: { id: captureJobId, tenantId } });
+  const look = parseLook(job?.lookJson);
+  const composed = await composeLook(stillBytes(before, beforePoster), stillBytes(after, afterPoster), look);
+  const bytes = composed.bytes;
   await putPhoto(tx, {
     tenantId,
     captureJobId,
@@ -200,8 +208,14 @@ async function refreshComposite(tx: Tx, tenantId: string, captureJobId: string):
     bytes,
     mimeType: "image/jpeg",
     mediaType: "image",
-    width: meta.width ?? HONEST_FIX.maxWidth * 2,
-    height: meta.height ?? HONEST_FIX.maxHeight,
+    width: composed.width,
+    height: composed.height,
+  });
+  const beforeMetrics = await measurePhoto(stillBytes(before, beforePoster));
+  const afterMetrics = await measurePhoto(stillBytes(after, afterPoster));
+  await tx.captureJob.update({
+    where: { id: captureJobId },
+    data: { photoMetricsJson: { before: beforeMetrics, after: afterMetrics } },
   });
   await tx.edit.create({
     data: {
@@ -209,7 +223,7 @@ async function refreshComposite(tx: Tx, tenantId: string, captureJobId: string):
       captureJobId,
       kind: "composite",
       pipelineVersion: HONEST_FIX.pipelineVersion,
-      paramsJson: { layout: "side-by-side", labels: ["BEFORE", "AFTER"], pipelineVersion: HONEST_FIX.pipelineVersion },
+      paramsJson: { layout: look.layout, shape: look.shape, labels: look.labels, pipelineVersion: HONEST_FIX.pipelineVersion },
     },
   });
 }
@@ -226,19 +240,28 @@ async function refreshReel(tenantId: string, captureJobId: string): Promise<void
     Boolean(before && after) &&
     (before!.mediaType === "video" || before!.mimeType.startsWith("video/")) &&
     (after!.mediaType === "video" || after!.mimeType.startsWith("video/"));
-  if (!bothVideos || !before || !after) {
+  const job = await withTenant(tenantId, (tx) => tx.captureJob.findFirst({ where: { id: captureJobId, tenantId } }));
+  const look = parseLook(job?.lookJson);
+  if (!bothVideos || !before || !after || chosenOutput(look, true) !== "video") {
     await withTenant(tenantId, (tx) => retireKinds(tx, captureJobId, ["reel"]));
     return;
   }
   const beforePoster = assets.find((item) => item.kind === "before_poster" && item.byteSize > 0);
   const afterPoster = assets.find((item) => item.kind === "after_poster" && item.byteSize > 0);
   if (!beforePoster || !afterPoster) throw new ActionError("Could not build the transformation reel.", 500);
-  const reel = await composeTransformationReel({
-    beforeVideo: Buffer.from(before.bytes),
-    afterVideo: Buffer.from(after.bytes),
-    beforePoster: Buffer.from(beforePoster.bytes),
-    afterPoster: Buffer.from(afterPoster.bytes),
-  });
+  const reel =
+    look.videoStyle === "reel"
+      ? await composeTransformationReel({
+          beforeVideo: Buffer.from(before.bytes),
+          afterVideo: Buffer.from(after.bytes),
+          beforePoster: Buffer.from(beforePoster.bytes),
+          afterPoster: Buffer.from(afterPoster.bytes),
+        })
+      : await composeWipeVideo({
+          before: Buffer.from(before.bytes),
+          after: Buffer.from(after.bytes),
+          style: look.videoStyle,
+        });
   await withTenant(
     tenantId,
     async (tx) => {
@@ -694,10 +717,23 @@ export async function chooseCaption(session: SessionPayload, appointmentId: stri
   });
 }
 
+export async function saveLook(session: SessionPayload, appointmentId: string, lookInput: unknown): Promise<CaptureView> {
+  const appointment = await requireAppointment(session, appointmentId, true);
+  if (!appointment.captureJob) throw new ActionError("Take the photos first.", 409);
+  const look = parseLook(lookInput);
+  await withTenant(session.tenantId, async (tx) => {
+    await tx.captureJob.update({ where: { id: appointment.captureJob!.id }, data: { lookJson: look } });
+    await refreshComposite(tx, session.tenantId, appointment.captureJob!.id);
+  });
+  await refreshReel(session.tenantId, appointment.captureJob.id);
+  return getCaptureView(session, appointmentId);
+}
+
 export async function recordShare(
   session: SessionPayload,
   appointmentId: string,
   outcome: "handed_off" | "downloaded" | "cancelled",
+  channel = "instagram_share_sheet",
 ): Promise<CaptureView> {
   const appointment = await requireAppointment(session, appointmentId, true);
   if (!appointment.captureJob) throw new ActionError("Take the photos first.", 409);
@@ -722,7 +758,7 @@ export async function recordShare(
         stylistId: session.stylistId,
         captionId: chosen.id,
         captionText: chosen.text,
-        channel: "instagram_share_sheet",
+        channel,
         status: outcome,
       },
     });
@@ -732,7 +768,7 @@ export async function recordShare(
       action: "share.log",
       entity: "post",
       entityId: appointment.captureJob!.id,
-      diff: { outcome, channel: "instagram_share_sheet" },
+      diff: { outcome, channel },
     });
     return setState(tx, appointment.captureJob!.id, appointment);
   });

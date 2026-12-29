@@ -23,11 +23,13 @@
       }
     },
     "android": {
+      "package": "com.salonsora.stylist",
       "adaptiveIcon": {
         "backgroundColor": "#7d2e3a",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png"
       },
+      "permissions": ["CAMERA", "RECORD_AUDIO", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO"],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -40,7 +42,7 @@
         {
           "cameraPermission": "Salon Sora uses the camera to take before and after photos and short videos of hair.",
           "microphonePermission": "Salon Sora uses the microphone when you record a short before or after video.",
-          "recordAudioAndroid": false
+          "recordAudioAndroid": true
         }
       ],
       [

@@ -79,6 +79,8 @@ export default function TodayScreen() {
         {book?.role === "manager" ? (
           <Muted>Manager desk stays on the web app. You can still start a Before & After from this phone.</Muted>
         ) : null}
+        <Button label="Your posts" kind="secondary" onPress={() => router.push("/dashboard")} />
+        <Button label="Instagram and TikTok" kind="secondary" onPress={() => router.push("/accounts")} />
 
         <View style={styles.hot}>
           <Eyebrow>No appointment needed</Eyebrow>

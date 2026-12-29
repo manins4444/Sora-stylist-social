@@ -71,6 +71,7 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
   const [captionText, setCaptionText] = useState(initial.chosenText ?? initial.variants[0]?.text ?? "");
   const [copied, setCopied] = useState(false);
   const [fallback, setFallback] = useState(false);
+  const [shareStep, setShareStep] = useState<"instagram" | "tiktok">("instagram");
   const step = override ?? view.step;
 
   function applyView(next: CaptureView) {
@@ -171,7 +172,7 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
     return `/api/capture/${view.appointmentId}/image/before?v=${view.beforeVersion}`;
   }
 
-  async function share() {
+  async function share(platform: "instagram" | "tiktok" = "instagram") {
     setBusy(true);
     setError(null);
     const caption = view.chosenText ?? captionText;
@@ -242,11 +243,12 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
       const response = await fetch(`/api/capture/${view.appointmentId}/share`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ outcome }),
+        body: JSON.stringify({ outcome, channel: platform === "tiktok" ? "tiktok_share_sheet" : "instagram_share_sheet" }),
       });
       const data = await readJson(response);
       if (!response.ok || !data.view) throw new Error(data.error || "Could not log the share.");
       applyView(data.view);
+      if (platform === "instagram" && outcome !== "cancelled") setShareStep("tiktok");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not log the share.");
     } finally {
@@ -393,7 +395,7 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
           {view.manualTakedown ? (
             <p className="error">Consent was withdrawn. Delete the Instagram post by hand. This app cannot remove it.</p>
           ) : null}
-          {copied ? <p className="ok">Caption copied. Instagram needs you to paste it.</p> : null}
+          {copied ? <p className="ok">Caption copied. Paste it if the other app asks.</p> : null}
           {fallback ? (
             <p>
               {view.reelVersion
@@ -402,9 +404,14 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
             </p>
           ) : null}
           {step === "shared" ? <p className="ok">This share was logged.</p> : null}
-          {step === "share" && !view.manualTakedown ? (
-            <button className="btn" type="button" disabled={busy} onClick={share}>
+          {!view.manualTakedown && shareStep === "instagram" ? (
+            <button className="btn" type="button" disabled={busy} onClick={() => share("instagram")}>
               Share to Instagram
+            </button>
+          ) : null}
+          {!view.manualTakedown && shareStep === "tiktok" ? (
+            <button className="btn" type="button" disabled={busy} onClick={() => share("tiktok")}>
+              Now send to TikTok
             </button>
           ) : null}
           {view.reelVersion ? (

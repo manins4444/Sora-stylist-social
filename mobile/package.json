@@ -43,6 +43,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "export:ios": "expo export --platform ios",
+    "export:android": "expo export --platform android",
     "lint": "expo lint"
   },
   "private": true

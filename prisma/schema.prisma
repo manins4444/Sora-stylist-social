@@ -34,6 +34,9 @@ model Tenant {
   promptDispatches  PromptDispatch[]
   loginAttempts     LoginAttempt[]
   auditLogs         AuditLog[]
+  socialAccounts    SocialAccount[]
+  appNotices        AppNotice[]
+  weeklyReports     WeeklyReport[]
 }
 
 model Location {
@@ -61,6 +64,10 @@ model Stylist {
   role        String
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
+  notifyChannel String @default("none")
+  notifyEmailEnc String @default("")
+  notifyPhoneEnc String @default("")
+  weeklyOptOut Boolean @default(false)
 
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   location          Location           @relation(fields: [locationId], references: [id])
@@ -68,6 +75,9 @@ model Stylist {
   captureJobs       CaptureJob[]
   posts             Post[]
   pushSubscriptions PushSubscription[]
+  socialAccounts    SocialAccount[]
+  appNotices        AppNotice[]
+  weeklyReports     WeeklyReport[]
 
   @@unique([tenantId, staffCode])
   @@index([tenantId])
@@ -123,6 +133,8 @@ model CaptureJob {
   appointmentId String   @unique @db.Uuid
   stylistId     String   @db.Uuid
   state         String   @default("open")
+  lookJson      Json     @default("{}")
+  photoMetricsJson Json?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -224,6 +236,12 @@ model Post {
   captionText  String
   channel      String
   status       String
+  platformPostId String @default("")
+  likes        Int?
+  comments     Int?
+  views        Int?
+  shares       Int?
+  engagementAt DateTime?
   createdAt    DateTime @default(now())
 
   tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -276,6 +294,57 @@ model LoginAttempt {
 
   @@index([tenantId, staffCode, createdAt])
   @@index([ip, createdAt])
+}
+
+model SocialAccount {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @db.Uuid
+  stylistId        String    @db.Uuid
+  platform         String
+  platformUserId   String    @default("")
+  username         String    @default("")
+  accessTokenEnc   String
+  refreshTokenEnc  String    @default("")
+  expiresAt        DateTime?
+  connectedAt      DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stylist Stylist @relation(fields: [stylistId], references: [id], onDelete: Cascade)
+
+  @@unique([stylistId, platform])
+  @@index([tenantId])
+}
+
+model AppNotice {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @db.Uuid
+  stylistId String    @db.Uuid
+  title     String
+  body      String
+  href      String    @default("/dashboard")
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stylist Stylist @relation(fields: [stylistId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, stylistId, createdAt])
+}
+
+model WeeklyReport {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  stylistId  String   @db.Uuid
+  weekStart  DateTime
+  payloadJson Json
+  createdAt  DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stylist Stylist @relation(fields: [stylistId], references: [id], onDelete: Cascade)
+
+  @@unique([stylistId, weekStart])
+  @@index([tenantId, weekStart])
 }
 
 model AuditLog {

@@ -6,13 +6,16 @@ import * as Clipboard from "expo-clipboard";
 import * as Sharing from "expo-sharing";
 import {
   fetchCapture,
+  publishPost,
   recordShare,
   saveCaption,
   saveConsent,
+  saveLook,
   uploadCapture,
 } from "@/api/client";
 import type { CaptureStep, CaptureView, CapturedMedia, Likeness } from "@/api/types";
 import { CameraStage } from "@/components/CameraStage";
+import { CompareSlider } from "@/components/CompareSlider";
 import { ReelPreview } from "@/components/ReelPreview";
 import { SignaturePad } from "@/components/SignaturePad";
 import { Button, ErrorText, Eyebrow, Muted } from "@/components/ui";
@@ -27,6 +30,7 @@ import {
   sharePlan,
   stepLabel,
 } from "@/lib/flow";
+import { LAYOUT_CHOICES, LOOK_CHOICES, outputLabel, SHAPE_CHOICES } from "@/lib/look";
 import { shareSheetOptions } from "@/lib/share";
 import { colors, radius } from "@/theme";
 
@@ -47,6 +51,12 @@ export default function CaptureScreen() {
   const [compositeUri, setCompositeUri] = useState<string | null>(null);
   const [reelUri, setReelUri] = useState<string | null>(null);
   const [ghostUri, setGhostUri] = useState<string | null>(null);
+  const [beforeUri, setBeforeUri] = useState<string | null>(null);
+  const [afterUri, setAfterUri] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [sliderOpen, setSliderOpen] = useState(false);
+  const [shareStep, setShareStep] = useState<"instagram" | "tiktok">("instagram");
+  const [shareNote, setShareNote] = useState<string | null>(null);
 
   const step = override ?? view?.step ?? "before";
 
@@ -90,6 +100,16 @@ export default function CaptureScreen() {
       void downloadMedia(view.appointmentId, "reel", view.reelVersion, "transformation-reel.mp4").then(setReelUri).catch(() => undefined);
     } else if (view.compositeVersion) {
       void downloadMedia(view.appointmentId, "composite", view.compositeVersion, "before-after.jpg").then(setCompositeUri).catch(() => undefined);
+    }
+    if (view.beforeVersion) {
+      void downloadMedia(view.appointmentId, view.beforeMediaType === "video" ? "before_poster" : "before", view.beforePosterVersion ?? view.beforeVersion, "before-preview.jpg")
+        .then(setBeforeUri)
+        .catch(() => undefined);
+    }
+    if (view.afterVersion) {
+      void downloadMedia(view.appointmentId, view.afterMediaType === "video" ? "after_poster" : "after", view.afterPosterVersion ?? view.afterVersion, "after-preview.jpg")
+        .then(setAfterUri)
+        .catch(() => undefined);
     }
   }, [view, step]);
 
@@ -145,16 +165,43 @@ export default function CaptureScreen() {
     }
   }
 
-  async function share() {
+  async function changeLook(next: Record<string, unknown>) {
     if (!view) return;
     setBusy(true);
     setError(null);
+    try {
+      applyView(await saveLook(view.appointmentId, { ...(view.look ?? {}), ...next }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update the look.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function shareTo(platform: "instagram" | "tiktok") {
+    if (!view) return;
+    setBusy(true);
+    setError(null);
+    setShareNote(null);
     const caption = view.chosenText ?? captionText;
     try {
       await Clipboard.setStringAsync(caption);
       setCopied(true);
     } catch {
       setCopied(false);
+    }
+    try {
+      const direct = await publishPost(view.appointmentId, platform);
+      if (direct.mode === "posted" && direct.view) {
+        applyView(direct.view);
+        setShareNote(platform === "instagram" ? "Posted to Instagram." : "Posted to TikTok.");
+        setShareStep(platform === "instagram" ? "tiktok" : "instagram");
+        setBusy(false);
+        return;
+      }
+      if (direct.reason) setShareNote(direct.reason);
+    } catch {
+      // Direct posting is optional. Fall through to the phone share sheet.
     }
     let outcome: "handed_off" | "downloaded" | "cancelled" = "downloaded";
     try {
@@ -163,7 +210,10 @@ export default function CaptureScreen() {
       const uri = await downloadMedia(view.appointmentId, plan.primaryKind, version, plan.primaryName);
       if (await Sharing.isAvailableAsync()) {
         try {
-          await Sharing.shareAsync(uri, shareSheetOptions(plan.primaryName, plan.primaryMime));
+          await Sharing.shareAsync(
+            uri,
+            shareSheetOptions(plan.primaryName, plan.primaryMime, platform === "tiktok" ? "Share to TikTok" : "Share to Instagram"),
+          );
           outcome = "handed_off";
         } catch {
           outcome = "cancelled";
@@ -175,7 +225,8 @@ export default function CaptureScreen() {
       return;
     }
     try {
-      applyView(await recordShare(view.appointmentId, outcome));
+      applyView(await recordShare(view.appointmentId, outcome, platform === "tiktok" ? "tiktok_share_sheet" : "instagram_share_sheet"));
+      if (platform === "instagram" && outcome !== "cancelled") setShareStep("tiktok");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not log the share.");
     } finally {
@@ -299,22 +350,59 @@ export default function CaptureScreen() {
 
         {step === "share" || step === "shared" ? (
           <View style={styles.stack}>
-            {reelUri ? <ReelPreview uri={reelUri} /> : null}
-            {!reelUri && compositeUri ? <Image source={{ uri: compositeUri }} style={styles.side} /> : null}
+            <Text style={styles.h2}>{outputLabel(view.output, Boolean(view.reelVersion))}</Text>
+            <Muted>This is ready to share. The app already picked the usual salon look.</Muted>
+            {sliderOpen && beforeUri && afterUri ? <CompareSlider beforeUri={beforeUri} afterUri={afterUri} /> : null}
+            {!sliderOpen && reelUri ? <ReelPreview uri={reelUri} /> : null}
+            {!sliderOpen && !reelUri && compositeUri ? <Image source={{ uri: compositeUri }} style={styles.side} /> : null}
             <Text>{view.chosenText}</Text>
             {view.honestEdit ? <Text style={styles.ok}>Same lighting fix on both shots. No beauty filter.</Text> : null}
             {view.manualTakedown ? (
-              <ErrorText>Consent was withdrawn. Delete the Instagram post by hand. This app cannot remove it.</ErrorText>
+              <ErrorText>Consent was withdrawn. Delete the post by hand. This app cannot remove it.</ErrorText>
             ) : null}
-            {copied ? <Text style={styles.ok}>Caption copied. Instagram needs you to paste it.</Text> : null}
-            {step === "shared" ? <Text style={styles.ok}>This share was logged.</Text> : null}
-            {step === "share" && !view.manualTakedown ? (
-              <Button label="Share to Instagram" disabled={busy} onPress={() => void share()} />
+            {copied ? <Text style={styles.ok}>Caption copied. Paste it if the other app asks.</Text> : null}
+            {shareNote ? <Text style={styles.ok}>{shareNote}</Text> : null}
+            {step === "shared" && shareStep === "instagram" ? <Text style={styles.ok}>This share was logged.</Text> : null}
+            {!view.manualTakedown && shareStep === "instagram" ? (
+              <Button label="Share to Instagram" disabled={busy} onPress={() => void shareTo("instagram")} />
             ) : null}
-            {view.reelVersion ? <Button label="Download the reel" kind="secondary" onPress={() => void download("reel")} /> : null}
-            <Button label="Download the side-by-side" kind="secondary" onPress={() => void download("composite")} />
-            <Button label="Download before" kind="secondary" onPress={() => void download("before")} />
-            <Button label="Download after" kind="secondary" onPress={() => void download("after")} />
+            {!view.manualTakedown && shareStep === "tiktok" ? (
+              <Button label="Now send to TikTok" disabled={busy} onPress={() => void shareTo("tiktok")} />
+            ) : null}
+            {shareStep === "tiktok" ? (
+              <Button label="I need a TikTok account" kind="secondary" onPress={() => router.push("/tiktok-setup")} />
+            ) : null}
+            <Button label={moreOpen ? "Hide extra choices" : "More options"} kind="secondary" onPress={() => setMoreOpen((open) => !open)} />
+            {moreOpen ? (
+              <View style={styles.card}>
+                <Text style={styles.h2}>Look</Text>
+                {LOOK_CHOICES.map((choice) => (
+                  <Button key={choice.id} label={`${choice.label} · ${choice.plain}`} kind="secondary" onPress={() => void changeLook({ template: choice.id })} />
+                ))}
+                <Text style={styles.h2}>Shape</Text>
+                {SHAPE_CHOICES.map((choice) => (
+                  <Button key={choice.id} label={choice.label} kind="secondary" onPress={() => void changeLook({ shape: choice.id })} />
+                ))}
+                <Text style={styles.h2}>Layout</Text>
+                {LAYOUT_CHOICES.map((choice) => (
+                  <Button key={choice.id} label={choice.label} kind="secondary" onPress={() => void changeLook({ layout: choice.id })} />
+                ))}
+                <Button label={view.look?.labels === false ? "Show Before and After words" : "Hide Before and After words"} kind="secondary" onPress={() => void changeLook({ labels: view.look?.labels === false })} />
+                <Button label={sliderOpen ? "Show the finished picture" : "Slide to compare"} kind="secondary" onPress={() => setSliderOpen((open) => !open)} />
+                <Button label="Make a picture" kind="secondary" onPress={() => void changeLook({ output: "picture" })} />
+                {view.beforeMediaType === "video" && view.afterMediaType === "video" ? (
+                  <>
+                    <Button label="Make a short video" kind="secondary" onPress={() => void changeLook({ output: "video", videoStyle: "reel" })} />
+                    <Button label="Wipe from before to after" kind="secondary" onPress={() => void changeLook({ output: "video", videoStyle: "wipe" })} />
+                  </>
+                ) : null}
+                {view.reelVersion ? <Button label="Download the short video" kind="secondary" onPress={() => void download("reel")} /> : null}
+                <Button label="Download the picture" kind="secondary" onPress={() => void download("composite")} />
+                <Button label="Download before" kind="secondary" onPress={() => void download("before")} />
+                <Button label="Download after" kind="secondary" onPress={() => void download("after")} />
+                <Button label="Connect Instagram or TikTok" kind="secondary" onPress={() => router.push("/accounts")} />
+              </View>
+            ) : null}
           </View>
         ) : null}
 

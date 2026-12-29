@@ -15,7 +15,11 @@ export async function middleware(request: NextRequest) {
     pathname === "/login" ||
     pathname === "/api/auth/login" ||
     pathname === "/api/health" ||
-    pathname === "/api/cron/prompts"
+    pathname === "/api/cron/prompts" ||
+    pathname === "/api/cron/weekly" ||
+    pathname.startsWith("/api/public/media/") ||
+    pathname === "/api/social/instagram/callback" ||
+    pathname === "/api/social/tiktok/callback"
   ) {
     return NextResponse.next();
   }
