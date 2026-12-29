@@ -67,12 +67,17 @@ export default function DashboardScreen() {
             )}
           </View>
         ) : null}
-        {report?.notices[0] ? (
+        {(report?.notices.find((notice) => notice.href?.startsWith("/capture/")) ?? report?.notices[0]) ? (
           <View style={styles.card}>
-            <Text style={styles.h2}>{report.notices[0].title}</Text>
-            <Text>{report.notices[0].body}</Text>
-            {report.notices[0].href?.startsWith("/capture/") ? (
-              <Button label="Open this before and after" onPress={() => router.push(report.notices[0]!.href as `/capture/${string}`)} />
+            <Text style={styles.h2}>{(report?.notices.find((notice) => notice.href?.startsWith("/capture/")) ?? report?.notices[0])!.title}</Text>
+            <Text>{(report?.notices.find((notice) => notice.href?.startsWith("/capture/")) ?? report?.notices[0])!.body}</Text>
+            {(report?.notices.find((notice) => notice.href?.startsWith("/capture/")) ?? report?.notices[0])!.href?.startsWith("/capture/") ? (
+              <Button
+                label="Open this before and after"
+                onPress={() =>
+                  router.push((report?.notices.find((notice) => notice.href?.startsWith("/capture/")) ?? report?.notices[0])!.href as `/capture/${string}`)
+                }
+              />
             ) : null}
           </View>
         ) : null}

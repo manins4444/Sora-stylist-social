@@ -149,7 +149,12 @@ export async function runEndOfDay(now = new Date(), force = false) {
           tx.expoPushToken.findMany({ where: { tenantId: tenant.id, stylistId: stylist.id } }),
         );
         for (const device of devices) {
-          await sendExpoPush(device.token, "Post one before and after", pick ? `Open the ${pick.serviceName} set and share it.` : "Today's posting goal is still open.");
+          await sendExpoPush(
+            device.token,
+            "Post one before and after",
+            pick ? `Open the ${pick.serviceName} set and share it.` : "Today's posting goal is still open.",
+            pick ? `/capture/${pick.appointmentId}` : "/today",
+          );
         }
         await withTenant(tenant.id, (tx) =>
           tx.dayNudge.update({ where: { stylistId_dayKey: { stylistId: stylist.id, dayKey } }, data: { pushSentAt: new Date() } }),

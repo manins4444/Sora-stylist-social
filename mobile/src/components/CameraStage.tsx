@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
+import { Accelerometer } from "expo-sensors";
 import * as ImagePicker from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Button } from "@/components/ui";
 import type { CapturedMedia } from "@/api/types";
 import { HOLD_TO_RECORD_MS, VIDEO_CAPTURE_MAX_MS } from "@/lib/flow";
-import { livePhotoTip, rotatingTip, type FrameSample } from "@/lib/live-tips";
+import { holdTip, livePhotoTip, motionIsUnsteady, NATIVE_TIP_MS, rotatingTip, type FrameSample } from "@/lib/live-tips";
 import { colors } from "@/theme";
 
 function PreviewVideo({ uri }: { uri: string }) {
@@ -42,7 +43,11 @@ export function CameraStage({
   const [cameraOff, setCameraOff] = useState(false);
   const [tip, setTip] = useState<string | null>(null);
   const previousFrame = useRef<FrameSample | null>(null);
+  const ghostFrame = useRef<FrameSample | null>(null);
   const tipIndex = useRef(0);
+  const tipShownAt = useRef(0);
+  const tipRef = useRef<string | null>(null);
+  const motionSamples = useRef<{ x: number; y: number; z: number }[]>([]);
 
   useEffect(() => {
     if (permission && !permission.granted && permission.canAskAgain) void requestPermission();
@@ -152,9 +157,41 @@ export function CameraStage({
   }
 
   useEffect(() => {
-    const timer = setInterval(() => {
+    ghostFrame.current = null;
+    if (!ghostUri || Platform.OS !== "web" || typeof document === "undefined") return;
+    const image = document.createElement("img");
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 48;
+      canvas.height = 60;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      ghostFrame.current = { width: canvas.width, height: canvas.height, data: pixels.data };
+    };
+    image.src = ghostUri;
+  }, [ghostUri]);
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let active = true;
+    Accelerometer.setUpdateInterval(180);
+    const subscription = Accelerometer.addListener((sample) => {
+      if (!active) return;
+      motionSamples.current = [...motionSamples.current.slice(-8), sample];
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    const web = Platform.OS === "web";
+    const showTip = () => {
       if (preview || recording) return;
-      if (Platform.OS === "web" && typeof document !== "undefined") {
+      if (web && typeof document !== "undefined") {
         const video = document.querySelector("video");
         if (video && video.videoWidth > 0) {
           const canvas = document.createElement("canvas");
@@ -165,16 +202,26 @@ export function CameraStage({
             context.drawImage(video, 0, 0, canvas.width, canvas.height);
             const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
             const frame = { width: canvas.width, height: canvas.height, data: pixels.data };
-            const next = livePhotoTip(frame, previousFrame.current, Boolean(ghostUri));
+            const candidate = livePhotoTip(frame, previousFrame.current, Boolean(ghostUri), ghostFrame.current);
             previousFrame.current = frame;
-            setTip(next);
+            const held = holdTip(tipRef.current, candidate, tipShownAt.current, Date.now());
+            tipRef.current = held.tip;
+            tipShownAt.current = held.shownAt;
+            setTip(held.tip);
             return;
           }
         }
       }
-      setTip(rotatingTip(tipIndex.current, Boolean(ghostUri)));
-      tipIndex.current += 1;
-    }, 1400);
+      const unsteady = motionIsUnsteady(motionSamples.current);
+      const candidate = unsteady ? "Hold steady" : rotatingTip(tipIndex.current, Boolean(ghostUri));
+      if (!unsteady) tipIndex.current += 1;
+      const held = holdTip(tipRef.current, candidate, tipShownAt.current, Date.now(), unsteady ? 1200 : NATIVE_TIP_MS);
+      tipRef.current = held.tip;
+      tipShownAt.current = held.shownAt;
+      setTip(held.tip);
+    };
+    showTip();
+    const timer = setInterval(showTip, web ? 700 : NATIVE_TIP_MS);
     return () => clearInterval(timer);
   }, [ghostUri, preview, recording]);
 

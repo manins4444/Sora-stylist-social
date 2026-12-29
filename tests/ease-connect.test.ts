@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mapMeevoAppointment } from "@/lib/booking/meevo";
-import { livePhotoTip } from "@/lib/media/live-tips";
+import { holdTip, livePhotoTip, rotatingTip, subjectFill } from "@/lib/media/live-tips";
 import { recommendCapture } from "@/lib/reports/recommend";
 import { pickCurrentVisit } from "@/lib/today/current-visit";
 import { publishFacebook } from "@/lib/social/publish";
@@ -19,6 +19,46 @@ function frame(fill: number, width = 16, height = 20) {
 describe("easier capture and connections", () => {
   it("asks for more light on a dark frame", () => {
     expect(livePhotoTip({ frame: frame(20), matchingBefore: false })).toBe("Face the window");
+  });
+
+  it("uses subject fill for distance and holds a tip so it does not flicker", () => {
+    const small = frame(180, 20, 24);
+    for (let y = 10; y < 14; y += 1) {
+      for (let x = 8; x < 12; x += 1) {
+        const i = (y * 20 + x) * 4;
+        small.data[i] = 40;
+        small.data[i + 1] = 40;
+        small.data[i + 2] = 40;
+      }
+    }
+    expect(subjectFill(small)).toBeLessThan(0.22);
+    expect(livePhotoTip({ frame: small, matchingBefore: false })).toBe("Move closer");
+    const held = holdTip("Move closer", "Step back", 1000, 2000);
+    expect(held.tip).toBe("Move closer");
+    expect(rotatingTip(0, false)).not.toBe("Step back");
+    expect(rotatingTip(1, true)).toBe("Line up with the before shot");
+  });
+
+  it("asks to line up when the after preview does not match the before shot", () => {
+    const before = frame(90, 16, 20);
+    const after = frame(90, 16, 20);
+    for (let y = 2; y < 10; y += 1) {
+      for (let x = 2; x < 8; x += 1) {
+        const i = (y * 16 + x) * 4;
+        before.data[i] = 20;
+        before.data[i + 1] = 20;
+        before.data[i + 2] = 20;
+      }
+    }
+    for (let y = 10; y < 18; y += 1) {
+      for (let x = 8; x < 14; x += 1) {
+        const i = (y * 16 + x) * 4;
+        after.data[i] = 20;
+        after.data[i + 1] = 20;
+        after.data[i + 2] = 20;
+      }
+    }
+    expect(livePhotoTip({ frame: after, ghost: before, matchingBefore: true })).toBe("Line up with the before shot");
   });
 
   it("prefills the visit that is in the chair now", () => {

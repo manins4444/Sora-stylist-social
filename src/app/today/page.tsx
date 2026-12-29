@@ -30,6 +30,15 @@ export default async function TodayPage() {
       <p>
         <Link href="/dashboard">Your posts</Link>
       </p>
+      {book.shareReminder ? (
+        <section className="card card-hot">
+          <h2>{book.shareReminder.title}</h2>
+          <p>{book.shareReminder.body}</p>
+          <a className="btn" href={`/capture/${book.shareReminder.appointmentId}`}>
+            Open this before and after
+          </a>
+        </section>
+      ) : null}
       <WalkInCapture services={book.services} currentVisit={book.currentVisit} />
       <p>
         <Link href="/settings">Settings</Link>

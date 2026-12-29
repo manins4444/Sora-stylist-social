@@ -82,6 +82,13 @@ export default function TodayScreen() {
           </Muted>
         ) : null}
 
+        {book?.shareReminder ? (
+          <View style={styles.hot}>
+            <Text style={styles.strong}>{book.shareReminder.title}</Text>
+            <Text>{book.shareReminder.body}</Text>
+            <Button label="Open this before and after" onPress={() => router.push(`/capture/${book.shareReminder!.appointmentId}`)} />
+          </View>
+        ) : null}
         <Button label={starting ? "Starting…" : "Start Before & After"} disabled={starting} onPress={() => void start()} />
         <Pressable onPress={() => setDetailsOpen((open) => !open)} style={styles.link}>
           <Text style={styles.linkText}>{detailsOpen ? "Hide name and service" : "Add a client name or service"}</Text>

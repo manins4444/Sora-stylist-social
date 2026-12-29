@@ -11,6 +11,9 @@ export type LiveTipInput = {
   matchingBefore: boolean;
 };
 
+export const TIP_HOLD_MS = 3500;
+export const NATIVE_TIP_MS = 5500;
+
 const TIPS = {
   steady: "Hold steady",
   light: "Face the light",
@@ -57,24 +60,51 @@ function motion(current: FrameSample, previous: FrameSample): number {
   return count ? sum / count : 0;
 }
 
-function edgeEnergy(frame: FrameSample, x0: number, y0: number, x1: number, y1: number): number {
-  let sum = 0;
+function borderLuma(frame: FrameSample): number {
+  const samples: number[] = [];
+  for (let x = 0; x < frame.width; x += 2) {
+    samples.push(luma(frame.data, x * 4));
+    samples.push(luma(frame.data, ((frame.height - 1) * frame.width + x) * 4));
+  }
+  for (let y = 0; y < frame.height; y += 2) {
+    samples.push(luma(frame.data, y * frame.width * 4));
+    samples.push(luma(frame.data, (y * frame.width + frame.width - 1) * 4));
+  }
+  samples.sort((a, b) => a - b);
+  return samples[Math.floor(samples.length / 2)] ?? 0;
+}
+
+export function subjectFill(frame: FrameSample): number {
+  const background = borderLuma(frame);
+  let subject = 0;
   let count = 0;
-  const left = Math.max(1, Math.floor(x0));
-  const top = Math.max(1, Math.floor(y0));
-  const right = Math.min(frame.width - 1, Math.ceil(x1));
-  const bottom = Math.min(frame.height - 1, Math.ceil(y1));
-  for (let y = top; y < bottom; y += 1) {
-    for (let x = left; x < right; x += 1) {
-      const i = (y * frame.width + x) * 4;
-      const here = luma(frame.data, i);
-      const rightPx = luma(frame.data, i + 4);
-      const downPx = luma(frame.data, i + frame.width * 4);
-      sum += Math.abs(here - rightPx) + Math.abs(here - downPx);
+  for (let y = 0; y < frame.height; y += 1) {
+    for (let x = 0; x < frame.width; x += 1) {
+      const value = luma(frame.data, (y * frame.width + x) * 4);
+      if (Math.abs(value - background) > 28) subject += 1;
       count += 1;
     }
   }
-  return count ? sum / count : 0;
+  return count ? subject / count : 0;
+}
+
+function subjectCenter(frame: FrameSample): { x: number; y: number } {
+  const background = borderLuma(frame);
+  let xSum = 0;
+  let ySum = 0;
+  let count = 0;
+  for (let y = 0; y < frame.height; y += 1) {
+    for (let x = 0; x < frame.width; x += 1) {
+      const value = luma(frame.data, (y * frame.width + x) * 4);
+      if (Math.abs(value - background) > 28) {
+        xSum += x;
+        ySum += y;
+        count += 1;
+      }
+    }
+  }
+  if (!count) return { x: 0.5, y: 0.5 };
+  return { x: xSum / count / frame.width, y: ySum / count / frame.height };
 }
 
 export function livePhotoTip(input: LiveTipInput): string | null {
@@ -87,22 +117,29 @@ export function livePhotoTip(input: LiveTipInput): string | null {
   if (overall < 48 || center + 18 < overall) return overall < 42 ? TIPS.dark : TIPS.light;
   if (overall > 210) return TIPS.bright;
 
-  const centerEdges = edgeEnergy(frame, frame.width * 0.28, frame.height * 0.2, frame.width * 0.72, frame.height * 0.7);
-  const outerEdges =
-    (edgeEnergy(frame, 0, 0, frame.width, frame.height * 0.16) + edgeEnergy(frame, 0, frame.height * 0.84, frame.width, frame.height)) / 2;
-  if (centerEdges < 6 && outerEdges < 8) return TIPS.closer;
-  if (centerEdges > 28 && outerEdges > 22) return TIPS.back;
-
   if (input.matchingBefore && input.ghost) {
     const gap = motion(frame, input.ghost);
-    if (gap > 22) return TIPS.line;
+    const here = subjectCenter(frame);
+    const there = subjectCenter(input.ghost);
+    const shift = Math.hypot(here.x - there.x, here.y - there.y);
+    if (gap > 18 || shift > 0.12) return TIPS.line;
   }
+
+  const fill = subjectFill(frame);
+  if (fill < 0.22) return TIPS.closer;
+  if (fill > 0.82) return TIPS.back;
   return null;
 }
 
-export const ROTATING_TIPS = ["Hold steady", "Face the window", "Move closer", "Step back", "Line up the angle"] as const;
+export function holdTip(current: string | null, candidate: string | null, shownAt: number, now: number, holdMs = TIP_HOLD_MS): { tip: string | null; shownAt: number } {
+  if (candidate === current) return { tip: current, shownAt };
+  if (current && now - shownAt < holdMs) return { tip: current, shownAt };
+  return { tip: candidate, shownAt: now };
+}
+
+export const ROTATING_TIPS = ["Face the window", "Keep the hair in the frame"] as const;
 
 export function rotatingTip(index: number, matchingBefore: boolean): string {
-  if (matchingBefore && index % 3 === 2) return "Line up with the before shot";
-  return ROTATING_TIPS[index % ROTATING_TIPS.length] ?? "Hold steady";
+  if (matchingBefore && index % 2 === 1) return "Line up with the before shot";
+  return ROTATING_TIPS[index % ROTATING_TIPS.length] ?? "Face the window";
 }

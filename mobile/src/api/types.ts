@@ -111,6 +111,7 @@ export type TodayBook = {
   upcoming: TodayCard[];
   appointments: TodayCard[];
   currentVisit: { appointmentId: string; clientFirstName: string; serviceName: string } | null;
+  shareReminder: { appointmentId: string; title: string; body: string } | null;
 };
 
 export type CapturedMedia = {

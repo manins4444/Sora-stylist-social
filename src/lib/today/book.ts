@@ -30,6 +30,7 @@ export type TodayBook = {
   upcoming: TodayCard[];
   appointments: TodayCard[];
   currentVisit: { appointmentId: string; clientFirstName: string; serviceName: string } | null;
+  shareReminder: { appointmentId: string; title: string; body: string } | null;
 };
 
 export function appointmentActionLabel(card: Pick<TodayCard, "status" | "shared" | "hasBefore">): string {
@@ -44,7 +45,7 @@ export async function loadTodayBook(session: SessionPayload, now = new Date()): 
   await dispatchDuePrompts(session.tenantId).catch(() => undefined);
   await syncMeevoToday(session.tenantId, now).catch(() => undefined);
   const range = todayRange(now);
-  const { rows, services } = await withTenant(session.tenantId, async (tx) => {
+  const { rows, services, notice } = await withTenant(session.tenantId, async (tx) => {
     const appointments = await tx.appointment.findMany({
       where: {
         tenantId: session.tenantId,
@@ -62,12 +63,16 @@ export async function loadTodayBook(session: SessionPayload, now = new Date()): 
       },
       orderBy: { startAt: "asc" },
     });
+    const notice = await tx.appNotice.findFirst({
+      where: { tenantId: session.tenantId, stylistId: session.stylistId, href: { startsWith: "/capture/" } },
+      orderBy: { createdAt: "desc" },
+    });
     const serviceRows = await tx.service.findMany({
       where: { tenantId: session.tenantId, isVisual: true },
       orderBy: { name: "asc" },
       select: { name: true },
     });
-    return { rows: appointments, services: serviceRows.map((item) => item.name) };
+    return { rows: appointments, services: serviceRows.map((item) => item.name), notice };
   });
 
   const appointments = rows.map((row) => {
@@ -113,5 +118,11 @@ export async function loadTodayBook(session: SessionPayload, now = new Date()): 
     currentVisit: current
       ? { appointmentId: current.id, clientFirstName: current.clientFirstName, serviceName: current.serviceName }
       : null,
+    shareReminder: (() => {
+      const appointmentId = notice?.href.startsWith("/capture/") ? notice.href.slice("/capture/".length) : "";
+      const card = appointments.find((item) => item.id === appointmentId);
+      if (!notice || !appointmentId || !card || card.shared) return null;
+      return { appointmentId, title: notice.title, body: notice.body };
+    })(),
   };
 }

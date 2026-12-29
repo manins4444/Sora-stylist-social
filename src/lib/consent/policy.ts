@@ -1,4 +1,4 @@
-export const RELEASE_VERSION = "release-v1";
+export const RELEASE_VERSION = "release-v2";
 
 export function releaseText(salonName: string): string {
   return [

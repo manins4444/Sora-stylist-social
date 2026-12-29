@@ -14,6 +14,7 @@ import {
   stepLabel,
 } from "../src/lib/flow";
 import { clampOffset, outputLabel, previewAspect, suggestedTikTokUsername } from "../src/lib/look";
+import { rotatingTip } from "../src/lib/live-tips";
 import { downloadHeaders, shareSheetOptions } from "../src/lib/share";
 import type { CaptureView } from "../src/api/types";
 
@@ -97,5 +98,11 @@ describe("iOS capture flow helpers", () => {
     expect(previewAspect("portrait")).toBe(4 / 5);
     expect(previewAspect("story")).toBe(9 / 16);
     expect(clampOffset(80)).toBe(40);
+  });
+
+  it("rotates only general camera tips that do not contradict each other", () => {
+    expect(rotatingTip(0, false)).toBe("Face the window");
+    expect(rotatingTip(1, false)).toBe("Keep the hair in the frame");
+    expect(rotatingTip(1, true)).toBe("Line up with the before shot");
   });
 });
