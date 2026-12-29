@@ -3,8 +3,8 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "r
 import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { fetchToday, startWalkIn } from "@/api/client";
-import { clearSession } from "@/api/session-store";
 import type { TodayBook, TodayCard } from "@/api/types";
+import { TabBar } from "@/components/TabBar";
 import { Button, ErrorText, Eyebrow, Field, Muted, Title } from "@/components/ui";
 import { appointmentActionLabel } from "@/lib/flow";
 import { registerPhonePush } from "@/lib/push";
@@ -16,6 +16,7 @@ export default function TodayScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [clientFirstName, setClientFirstName] = useState("");
   const [serviceName, setServiceName] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [starting, setStarting] = useState(false);
 
   const load = useCallback(async () => {
@@ -38,11 +39,6 @@ export default function TodayScreen() {
     setRefreshing(true);
     await load();
     setRefreshing(false);
-  }
-
-  async function signOut() {
-    await clearSession();
-    router.replace("/login");
   }
 
   async function start() {
@@ -69,37 +65,20 @@ export default function TodayScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
-        <View style={styles.topbar}>
-          <View>
-            <Eyebrow>Salon Sora</Eyebrow>
-            <Title>Today</Title>
-          </View>
-          <Button label="Sign out" kind="ghost" onPress={() => void signOut()} />
-        </View>
-        {book ? <Muted>{book.label}</Muted> : null}
-        {book ? <Text style={styles.name}>{book.stylistName}</Text> : null}
-        {book?.role === "manager" ? (
-          <Muted>Manager desk stays on the web app. You can still start a Before & After from this phone.</Muted>
-        ) : null}
-        <Button label="Your posts" kind="secondary" onPress={() => router.push("/dashboard")} />
-        <Button label="Instagram and TikTok" kind="secondary" onPress={() => router.push("/accounts")} />
-        <Button label="Save recent pictures" kind="secondary" onPress={() => router.push("/recent")} />
-        <Button label="Turn on phone notices" kind="secondary" onPress={() => void registerPhonePush(true).catch(() => undefined)} />
+        <Eyebrow>Salon Sora</Eyebrow>
+        <Title>Today</Title>
+        {book ? <Muted>{book.stylistName}</Muted> : null}
 
-        <View style={styles.hot}>
-          <Eyebrow>No appointment needed</Eyebrow>
-          <Text style={styles.h2}>Start Before & After</Text>
-          <Muted>Walk-in, unbooked visit, or a quick test. Leave the fields blank to start right away.</Muted>
-          <Field label="Client first name" placeholder="Optional" value={clientFirstName} onChangeText={setClientFirstName} autoCapitalize="words" />
-          <Field
-            label="Service"
-            placeholder="Optional, defaults to Walk-in"
-            value={serviceName}
-            onChangeText={setServiceName}
-          />
-          {book?.services.length ? <Muted>Salon services: {book.services.join(", ")}</Muted> : null}
-          <Button label={starting ? "Starting…" : "Start Before & After"} disabled={starting} onPress={() => void start()} />
-        </View>
+        <Button label={starting ? "Starting…" : "Start Before & After"} disabled={starting} onPress={() => void start()} />
+        <Pressable onPress={() => setDetailsOpen((open) => !open)} style={styles.link}>
+          <Text style={styles.linkText}>{detailsOpen ? "Hide name and service" : "Add a client name or service"}</Text>
+        </Pressable>
+        {detailsOpen ? (
+          <View style={styles.details}>
+            <Field label="Client first name" placeholder="Optional" value={clientFirstName} onChangeText={setClientFirstName} autoCapitalize="words" />
+            <Field label="Service" placeholder="Optional, defaults to Walk-in" value={serviceName} onChangeText={setServiceName} />
+          </View>
+        ) : null}
 
         {error ? <ErrorText>{error}</ErrorText> : null}
 
@@ -113,7 +92,7 @@ export default function TodayScreen() {
           </Pressable>
         ))}
 
-        <Text style={styles.h2}>Today</Text>
+        <Text style={styles.h2}>Appointments</Text>
         {book && book.appointments.length === 0 ? <Muted>No appointments on your book today.</Muted> : null}
         {book?.appointments.map((card) => (
           <Pressable key={card.id} style={styles.appt} onPress={() => openCard(card)}>
@@ -126,16 +105,18 @@ export default function TodayScreen() {
           </Pressable>
         ))}
       </ScrollView>
+      <TabBar current="today" />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, paddingBottom: 48, gap: 8 },
-  topbar: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  name: { fontSize: 16, color: colors.ink, marginBottom: 8 },
+  content: { padding: 20, paddingBottom: 24, gap: 8 },
   h2: { fontSize: 26, color: colors.ink, fontWeight: "600", marginTop: 12 },
+  link: { minHeight: 44, justifyContent: "center" },
+  linkText: { color: colors.accent, fontWeight: "800", fontSize: 16 },
+  details: { gap: 10 },
   hot: {
     backgroundColor: colors.hot,
     borderColor: colors.hotLine,
