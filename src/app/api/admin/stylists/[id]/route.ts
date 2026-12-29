@@ -9,7 +9,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const session = await authed(request, "manager");
     if (!isSession(session)) return session;
     const { id } = await context.params;
-    const body = (await request.json()) as { pin?: string; active?: boolean };
+    const body = (await request.json()) as { pin?: string; active?: boolean; bookingUrl?: string };
+    if (body.bookingUrl !== undefined && body.bookingUrl.trim() && !/^https?:\/\//.test(body.bookingUrl.trim())) {
+      return jsonError("Enter a booking link that starts with https.", 400);
+    }
     if (body.pin !== undefined && !isValidPin(body.pin)) return jsonError("Use a 4 to 6 digit PIN.", 400);
     if (id === session.stylistId && body.active === false) return jsonError("You can't turn off your own sign-in.", 400);
     const updated = await withTenant(session.tenantId, async (tx) => {
@@ -20,6 +23,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         data: {
           ...(body.pin ? { pinHash: await bcrypt.hash(body.pin, 10) } : {}),
           ...(typeof body.active === "boolean" ? { active: body.active } : {}),
+          ...(body.bookingUrl !== undefined ? { bookingUrl: body.bookingUrl.trim() } : {}),
         },
       });
       await writeAudit(tx, {

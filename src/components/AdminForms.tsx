@@ -66,11 +66,12 @@ export function StylistCreateForm() {
   );
 }
 
-export function StylistRowActions({ id, active }: { id: string; active: boolean }) {
+export function StylistRowActions({ id, active, bookingUrl }: { id: string; active: boolean; bookingUrl: string }) {
   const [pin, setPin] = useState("");
+  const [link, setLink] = useState(bookingUrl);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function save(body: { pin?: string; active?: boolean }) {
+  async function save(body: { pin?: string; active?: boolean; bookingUrl?: string }) {
     const response = await fetch(`/api/admin/stylists/${id}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -89,6 +90,10 @@ export function StylistRowActions({ id, active }: { id: string; active: boolean 
       </button>
       <button className="btn btn-secondary" type="button" onClick={() => save({ active: !active })}>
         {active ? "Turn off" : "Turn on"}
+      </button>
+      <input value={link} onChange={(event) => setLink(event.target.value)} placeholder="Booking link" aria-label="Booking link" />
+      <button className="btn btn-secondary" type="button" onClick={() => save({ bookingUrl: link })}>
+        Save booking link
       </button>
       {message ? <span className="muted">{message}</span> : null}
     </div>

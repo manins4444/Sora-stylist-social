@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     phone?: string;
     dailyCaptureGoal?: number;
     dailyPostGoal?: number;
+    bookingUrl?: string;
     finish?: boolean;
   };
   try {

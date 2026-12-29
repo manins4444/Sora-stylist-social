@@ -7,6 +7,8 @@ export const SALON = {
   timezone: SALON_TZ,
   meevoTenantId: "102884",
   bookingUrl: "https://na0.meevo.com/onlinebooking/index.html?tenantId=102884",
+  phone: "(561) 338-7597",
+  phoneTel: "+15613387597",
   disclosure: "Photos taken in the salon. Same lighting fix on both. No hair retouching.",
   voice: "Warm, plain, and specific. No hype.",
   hashtags: [

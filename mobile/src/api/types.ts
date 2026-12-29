@@ -58,8 +58,13 @@ export type CaptureView = {
     offsetAfterY?: number;
     swapped?: boolean;
     watermark?: boolean;
+    cta?: string;
+    labelStyle?: string;
+    labelPosition?: string;
+    quality?: string;
   };
   output?: "picture" | "video";
+  contact?: { salonName: string; phone: string; phoneTel: string; bookingUrl: string; stylistName?: string };
 };
 
 export type SocialStatus = {

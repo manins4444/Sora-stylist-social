@@ -38,6 +38,7 @@ export type Look = {
   split: number;
   enhanceBefore: number;
   enhanceAfter: number;
+  cta: string;
 };
 
 export const DEFAULT_LOOK: Look = {
@@ -68,6 +69,7 @@ export const DEFAULT_LOOK: Look = {
   split: 50,
   enhanceBefore: 1,
   enhanceAfter: 1,
+  cta: "Contact me to learn more.",
 };
 
 export const LOOK_TEMPLATES: Record<LookTemplate, Partial<Look> & { name: string; plain: string }> = {
@@ -173,6 +175,7 @@ export function parseLook(value: unknown): Look {
     split: clamp(record.split, 20, 80, DEFAULT_LOOK.split),
     enhanceBefore: clamp(record.enhanceBefore, 0.85, 1.2, 1),
     enhanceAfter: clamp(record.enhanceAfter, 0.85, 1.2, 1),
+    cta: typeof record.cta === "string" && record.cta.trim() ? record.cta.trim().slice(0, 80) : DEFAULT_LOOK.cta,
   };
 }
 

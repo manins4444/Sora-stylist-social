@@ -10,6 +10,7 @@ export type CaptionContext = {
   serviceNames: string[];
   city: string;
   bookingLink: string;
+  salonPhone: string;
   editDisclosure: string;
   hashtagPool: string[];
   bannedWords: string[];
@@ -85,7 +86,7 @@ Rules for every variant:
 2. No medical or results promises. Don't say "repairs damage", "grows hair", "lasts forever", "guaranteed", "cures".
 3. Describe only the listed services. Don't invent products, prices, discounts, or awards.
 4. Tag the stylist with stylist_handle once.
-5. End with a call to action and booking_link, written as given.
+5. End with the salon name, salon phone, and a Book Now line with booking_link, written as given.
 6. Include edit_disclosure word for word on its own line.
 7. Use at most 5 hashtags, only from hashtag_pool.
 8. Match salon_voice. Plain words. No emojis unless salon_voice allows them. Max 300 characters before hashtags.
@@ -102,6 +103,7 @@ export function buildUserPrompt(ctx: CaptionContext): string {
     service_names: ctx.serviceNames,
     city: ctx.city,
     booking_link: ctx.bookingLink,
+    salon_phone: ctx.salonPhone,
     edit_disclosure: ctx.editDisclosure,
     hashtag_pool: ctx.hashtagPool.slice(0, 30),
     banned_words: ctx.bannedWords,
@@ -120,6 +122,8 @@ export function validateCaption(text: string, ctx: CaptionContext, blockedNames:
     if (count !== 1) errors.push("Mention the stylist handle once.");
   }
   if (!text.includes(ctx.bookingLink)) errors.push("Include the booking link.");
+  if (ctx.salonPhone && !text.includes(ctx.salonPhone)) errors.push("Include the salon phone number.");
+  if (ctx.salonName && !text.includes(ctx.salonName)) errors.push("Include the salon name.");
   if (!ctx.editDisclosure || !text.includes(ctx.editDisclosure)) errors.push("Include the edit disclosure word for word.");
   const tags = text.match(/#[\p{L}\p{N}_]+/gu) ?? [];
   if (tags.length > 5) errors.push("Use at most 5 hashtags.");
@@ -139,7 +143,8 @@ export function validateCaption(text: string, ctx: CaptionContext, blockedNames:
     if (pattern.test(text)) errors.push("Don't mention the client.");
   }
   if (/[\w.+-]+@[\w-]+\.[\w.-]+/.test(text)) errors.push("Don't include an email address.");
-  if (/\+?\d[\d\s().-]{7,}\d/.test(text)) errors.push("Don't include a phone number.");
+  const withoutSalonPhone = ctx.salonPhone ? text.replaceAll(ctx.salonPhone, "") : text;
+  if (/\+?\d[\d\s().-]{7,}\d/.test(withoutSalonPhone)) errors.push("Don't include a phone number.");
   if (!ctx.emojiAllowed && /\p{Extended_Pictographic}/u.test(text)) errors.push("Skip the emoji.");
   const body = captionBody(text, ctx);
   if ([...body].length > 300) errors.push("Keep the caption under 300 characters before the hashtags.");
@@ -150,6 +155,8 @@ function captionBody(text: string, ctx: CaptionContext): string {
   return text
     .replaceAll(ctx.editDisclosure, "")
     .replaceAll(ctx.bookingLink, "")
+    .replaceAll(ctx.salonPhone, "")
+    .replaceAll(ctx.salonName, "")
     .replace(/#[\p{L}\p{N}_]+/gu, "")
     .trim();
 }

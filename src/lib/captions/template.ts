@@ -14,7 +14,9 @@ function servicesLabel(names: string[]): string {
 }
 
 function closing(ctx: CaptionContext, tags: string[]): string {
-  return [`${ctx.editDisclosure}`, `Book: ${ctx.bookingLink}`, tags.join(" ")].filter((line) => line.trim().length > 0).join("\n");
+  return [`${ctx.editDisclosure}`, ctx.salonName, ctx.salonPhone, `Book Now: ${ctx.bookingLink}`, tags.join(" ")]
+    .filter((line) => line.trim().length > 0)
+    .join("\n");
 }
 
 function draft(style: CaptionStyle, body: string, ctx: CaptionContext, tags: string[]): string {

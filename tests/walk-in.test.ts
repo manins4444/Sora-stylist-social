@@ -22,6 +22,7 @@ const walkInContext: CaptionContext = {
   serviceNames: [DEFAULT_WALK_IN_SERVICE],
   city: SALON.city,
   bookingLink: SALON.bookingUrl,
+  salonPhone: SALON.phone,
   editDisclosure: SALON.disclosure,
   hashtagPool: [...SALON.hashtags],
   bannedWords: [...SALON.bannedWords],

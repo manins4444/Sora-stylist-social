@@ -72,6 +72,7 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
   const [copied, setCopied] = useState(false);
   const [fallback, setFallback] = useState(false);
   const [shareStep, setShareStep] = useState<"instagram" | "tiktok">("instagram");
+  const [checked, setChecked] = useState({ facebook: true, instagram: true, tiktok: true });
   const step = override ?? view.step;
 
   function applyView(next: CaptureView) {
@@ -172,7 +173,7 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
     return `/api/capture/${view.appointmentId}/image/before?v=${view.beforeVersion}`;
   }
 
-  async function share(platform: "instagram" | "tiktok" = "instagram") {
+  async function share(platform: "instagram" | "tiktok" | "facebook" = "instagram") {
     setBusy(true);
     setError(null);
     const caption = view.chosenText ?? captionText;
@@ -243,7 +244,10 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
       const response = await fetch(`/api/capture/${view.appointmentId}/share`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ outcome, channel: platform === "tiktok" ? "tiktok_share_sheet" : "instagram_share_sheet" }),
+        body: JSON.stringify({
+          outcome,
+          channel: platform === "tiktok" ? "tiktok_share_sheet" : platform === "facebook" ? "facebook_share_sheet" : "instagram_share_sheet",
+        }),
       });
       const data = await readJson(response);
       if (!response.ok || !data.view) throw new Error(data.error || "Could not log the share.");
@@ -253,6 +257,17 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
       setError(cause instanceof Error ? cause.message : "Could not log the share.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function postChecked() {
+    const platforms = (["facebook", "instagram", "tiktok"] as const).filter((platform) => checked[platform]);
+    if (platforms.length === 0) {
+      setError("Check at least one place to post.");
+      return;
+    }
+    for (const platform of platforms) {
+      await share(platform === "tiktok" ? "tiktok" : "instagram");
     }
   }
 
@@ -388,9 +403,7 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
             />
           ) : null}
           <p>{view.chosenText}</p>
-          <button className="btn btn-secondary" type="button" onClick={() => setOverride("caption")}>
-            Change caption
-          </button>
+          <p className="muted">The app already picked the picture and the words.</p>
           {view.honestEdit ? <p className="ok">Same lighting fix on both shots. No beauty filter.</p> : null}
           {view.manualTakedown ? (
             <p className="error">Consent was withdrawn. Delete the Instagram post by hand. This app cannot remove it.</p>
@@ -404,48 +417,56 @@ export function CaptureFlow({ initial, homeHref = "/today" }: { initial: Capture
             </p>
           ) : null}
           {step === "shared" ? <p className="ok">This share was logged.</p> : null}
-          {!view.manualTakedown && shareStep === "instagram" ? (
-            <button className="btn" type="button" disabled={busy} onClick={() => share("instagram")}>
-              Share to Instagram
-            </button>
+          {!view.manualTakedown ? (
+            <>
+              <label className="check">
+                <input type="checkbox" checked={checked.facebook} onChange={() => setChecked((current) => ({ ...current, facebook: !current.facebook }))} />
+                Facebook
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={checked.instagram} onChange={() => setChecked((current) => ({ ...current, instagram: !current.instagram }))} />
+                Instagram
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={checked.tiktok} onChange={() => setChecked((current) => ({ ...current, tiktok: !current.tiktok }))} />
+                TikTok
+              </label>
+              <label>
+                Slide to post
+                <input
+                  aria-label="Slide to post"
+                  type="range"
+                  min={0}
+                  max={100}
+                  defaultValue={0}
+                  disabled={busy}
+                  onChange={(event) => {
+                    if (Number(event.target.value) >= 95) {
+                      event.target.value = "0";
+                      void postChecked();
+                    }
+                  }}
+                />
+              </label>
+              <button className="btn" type="button" disabled={busy} onClick={() => void postChecked()}>
+                Post now
+              </button>
+            </>
           ) : null}
-          {!view.manualTakedown && shareStep === "tiktok" ? (
-            <button className="btn" type="button" disabled={busy} onClick={() => share("tiktok")}>
-              Now send to TikTok
+          <details>
+            <summary>Change something</summary>
+            <button className="btn btn-secondary" type="button" onClick={() => setOverride("caption")}>
+              Change the words
             </button>
-          ) : null}
-          {view.reelVersion ? (
-            <button
-              className="btn btn-secondary"
-              type="button"
-              onClick={() => downloadKind("reel", view.reelVersion, "transformation-reel.mp4")}
-            >
-              Download the reel
+            {view.reelVersion ? (
+              <button className="btn btn-secondary" type="button" onClick={() => downloadKind("reel", view.reelVersion, "transformation-reel.mp4")}>
+                Save the short video
+              </button>
+            ) : null}
+            <button className="btn btn-secondary" type="button" onClick={() => downloadKind("composite", view.compositeVersion, "before-after.jpg")}>
+              Save the picture
             </button>
-          ) : null}
-          <button
-            className="btn btn-secondary"
-            type="button"
-            onClick={() => downloadKind("composite", view.compositeVersion, "before-after.jpg")}
-          >
-            Download the side-by-side
-          </button>
-          <button
-            className="btn btn-secondary"
-            type="button"
-            onClick={() =>
-              downloadKind("before", view.beforeVersion, view.beforeMediaType === "video" ? "before.mp4" : "before.jpg")
-            }
-          >
-            Download before
-          </button>
-          <button
-            className="btn btn-secondary"
-            type="button"
-            onClick={() => downloadKind("after", view.afterVersion, view.afterMediaType === "video" ? "after.mp4" : "after.jpg")}
-          >
-            Download after
-          </button>
+          </details>
         </section>
       ) : null}
 

@@ -47,7 +47,7 @@ describe("iOS capture flow helpers", () => {
     expect(stepLabel("caption")).toBe("Caption");
     expect(captionStyleName("expert")).toBe("From the chair");
     expect(captionPreview("A short caption")).toBe("A short caption");
-    expect(captionPreview("x".repeat(120)).endsWith("…")).toBe(true);
+    expect(captionPreview("x".repeat(160)).endsWith("…")).toBe(true);
   });
 
   it("uses a still from the before video as the after overlay", () => {

@@ -40,8 +40,10 @@ export type CaptureView = {
     background: string;
     output: string;
     videoStyle: string;
+    cta: string;
   };
   output: "picture" | "video";
+  contact: { salonName: string; phone: string; phoneTel: string; bookingUrl: string; stylistName: string };
 };
 
 export class ActionError extends Error {

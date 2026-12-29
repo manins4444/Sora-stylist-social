@@ -20,8 +20,9 @@ import {
 import type { CaptureStep, CaptureView, CapturedMedia, Likeness } from "@/api/types";
 import { CameraStage } from "@/components/CameraStage";
 import { CompareSlider } from "@/components/CompareSlider";
-import { PhotoDrag } from "@/components/PhotoDrag";
 import { ReelPreview } from "@/components/ReelPreview";
+import { ShareTools } from "@/components/ShareTools";
+import { SlideToPost } from "@/components/SlideToPost";
 import { SignaturePad } from "@/components/SignaturePad";
 import { Button, ErrorText, Eyebrow, Muted } from "@/components/ui";
 import { downloadMedia } from "@/lib/files";
@@ -36,7 +37,8 @@ import {
   sharePlan,
   stepLabel,
 } from "@/lib/flow";
-import { clampOffset, LAYOUT_CHOICES, LOOK_CHOICES, outputLabel, previewAspect, SHAPE_CHOICES } from "@/lib/look";
+import { captionWithContact } from "@/lib/cta";
+import { previewAspect } from "@/lib/look";
 import { shareSheetOptions } from "@/lib/share";
 import { shareOnWeb } from "@/lib/web-share";
 import { colors, radius } from "@/theme";
@@ -60,12 +62,11 @@ export default function CaptureScreen() {
   const [ghostUri, setGhostUri] = useState<string | null>(null);
   const [beforeUri, setBeforeUri] = useState<string | null>(null);
   const [afterUri, setAfterUri] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [sliderOpen, setSliderOpen] = useState(false);
   const [shareStep, setShareStep] = useState<"instagram" | "tiktok">("instagram");
   const [shareNote, setShareNote] = useState<string | null>(null);
-  const [captionOpen, setCaptionOpen] = useState(false);
-  const [bothConnected, setBothConnected] = useState(false);
+  const [connected, setConnected] = useState({ facebook: false, instagram: false, tiktok: false });
+  const [checked, setChecked] = useState({ facebook: true, instagram: true, tiktok: true });
   const [beforeLabel, setBeforeLabel] = useState("Before");
   const [afterLabel, setAfterLabel] = useState("After");
 
@@ -90,15 +91,13 @@ export default function CaptureScreen() {
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not open this visit."));
     void fetchSocialStatus()
       .then((status) =>
-        setBothConnected(
-          Boolean(
-            (status.instagram && status.instagramReady) ||
-              (status.tiktok && status.tiktokReady) ||
-              (status.facebook && status.facebookReady),
-          ),
-        ),
+        setConnected({
+          facebook: Boolean(status.facebook && status.facebookReady),
+          instagram: Boolean(status.instagram && status.instagramReady),
+          tiktok: Boolean(status.tiktok && status.tiktokReady),
+        }),
       )
-      .catch(() => setBothConnected(false));
+      .catch(() => setConnected({ facebook: false, instagram: false, tiktok: false }));
   }, [appointmentId]);
 
   useEffect(() => {
@@ -215,12 +214,96 @@ export default function CaptureScreen() {
     }
   }
 
+  function postCaption() {
+    if (!view) return captionText;
+    return captionWithContact(view.chosenText ?? captionText, { ...view.contact, cta: view.look?.cta });
+  }
+
+  function screenCaption() {
+    const bookingUrl = view?.contact?.bookingUrl;
+    let text = postCaption();
+    if (bookingUrl) text = text.replaceAll(bookingUrl, "").replace(/Book Now:\s*/g, "");
+    return captionPreview(text);
+  }
+
+  async function shareOne(platform: "facebook" | "instagram" | "tiktok") {
+    if (!view) return "cancelled" as const;
+    const caption = postCaption();
+    try {
+      await Clipboard.setStringAsync(caption);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+    if (connected[platform]) {
+      try {
+        const direct = await publishPost(view.appointmentId, platform);
+        if (direct.mode === "posted" && direct.view) {
+          applyView(direct.view);
+          return "posted" as const;
+        }
+      } catch {
+        // Fall through to the phone share sheet.
+      }
+    }
+    const plan = sharePlan(view);
+    const version = plan.primaryKind === "reel" ? view.reelVersion : view.compositeVersion;
+    const uri = await downloadMedia(view.appointmentId, plan.primaryKind, version, plan.primaryName);
+    const title = platform === "facebook" ? "Share to Facebook" : platform === "tiktok" ? "Share to TikTok" : "Share to Instagram";
+    let outcome: "handed_off" | "downloaded" | "cancelled" = "downloaded";
+    if (Platform.OS === "web") {
+      outcome = await shareOnWeb(uri, plan.primaryName, plan.primaryMime, title);
+    } else if (await Sharing.isAvailableAsync()) {
+      try {
+        await Sharing.shareAsync(uri, shareSheetOptions(plan.primaryName, plan.primaryMime, title));
+        outcome = "handed_off";
+      } catch {
+        outcome = "cancelled";
+      }
+    }
+    const channel = platform === "facebook" ? "facebook_share_sheet" : platform === "tiktok" ? "tiktok_share_sheet" : "instagram_share_sheet";
+    applyView(await recordShare(view.appointmentId, outcome, channel));
+    return outcome;
+  }
+
+  async function postChecked() {
+    if (!view) return;
+    const platforms = (["facebook", "instagram", "tiktok"] as const).filter((platform) => checked[platform]);
+    if (platforms.length === 0) {
+      setError("Check at least one place to post.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setShareNote(null);
+    try {
+      const notes: string[] = [];
+      for (const platform of platforms) {
+        const result = await shareOne(platform);
+        if (result === "cancelled") {
+          notes.push(`Stopped before ${platform === "facebook" ? "Facebook" : platform === "tiktok" ? "TikTok" : "Instagram"}.`);
+          break;
+        }
+        notes.push(
+          result === "posted"
+            ? `Posted to ${platform === "facebook" ? "Facebook" : platform === "tiktok" ? "TikTok" : "Instagram"}.`
+            : `Opened the share sheet for ${platform === "facebook" ? "Facebook" : platform === "tiktok" ? "TikTok" : "Instagram"}.`,
+        );
+      }
+      setShareNote(notes.join(" "));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not post.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function shareTo(platform: "instagram" | "tiktok" | "both" | "connected") {
     if (!view) return;
     setBusy(true);
     setError(null);
     setShareNote(null);
-    const caption = view.chosenText ?? captionText;
+    const caption = postCaption();
     try {
       await Clipboard.setStringAsync(caption);
       setCopied(true);
@@ -307,12 +390,20 @@ export default function CaptureScreen() {
           <Text style={styles.back}>Today</Text>
         </Pressable>
         <Eyebrow>{stepLabel(step)}</Eyebrow>
-        <Text style={styles.title}>
-          {view.clientFirstName}
-          {"\n"}
-          {view.serviceName}
-        </Text>
-        <Muted>{view.timeLabel}</Muted>
+        {step === "share" || step === "shared" ? (
+          <Text style={styles.shareTitle}>
+            {view.clientFirstName} · {view.serviceName}
+          </Text>
+        ) : (
+          <>
+            <Text style={styles.title}>
+              {view.clientFirstName}
+              {"\n"}
+              {view.serviceName}
+            </Text>
+            <Muted>{view.timeLabel}</Muted>
+          </>
+        )}
         {error ? <ErrorText>{error}</ErrorText> : null}
 
         {step === "before" || step === "consent" || step === "after" ? (
@@ -364,6 +455,8 @@ export default function CaptureScreen() {
 
         {step === "caption" ? (
           <View style={styles.stack}>
+            <Text style={styles.h2}>The words for this post</Text>
+            <Muted>The app already picked words. Tap another set if you want different words.</Muted>
             {view.variants.map((variant) => (
               <Pressable
                 key={variant.id}
@@ -374,165 +467,96 @@ export default function CaptureScreen() {
                 }}
               >
                 <Text style={styles.captionStyle}>{captionStyleName(variant.style)}</Text>
-                <Text>{variant.text}</Text>
+                <Text style={styles.captionBody}>{variant.text}</Text>
               </Pressable>
             ))}
-            <Text style={styles.choiceLabel}>Edit the caption</Text>
-            <TextInput
-              multiline
-              value={captionText}
-              onChangeText={setCaptionText}
-              style={styles.textarea}
-            />
-            <Button label="Use this caption" disabled={busy || !captionId} onPress={() => void choose()} />
-            <Button label="Retake after photo" kind="secondary" onPress={() => setOverride("after")} />
+            <Text style={styles.choiceLabel}>Or type your own words</Text>
+            <TextInput multiline value={captionText} onChangeText={setCaptionText} style={styles.textarea} />
+            <Button label="Use these words" disabled={busy || !captionId} onPress={() => void choose()} />
+            <Button label="Back to the picture" kind="secondary" onPress={() => setOverride(null)} />
           </View>
         ) : null}
 
         {step === "share" || step === "shared" ? (
           <View style={styles.stack}>
-            <Text style={styles.h2}>{outputLabel(view.output, Boolean(view.reelVersion))}</Text>
-            <Muted>This is ready to share. The app already picked the usual salon look.</Muted>
             {sliderOpen && beforeUri && afterUri ? <CompareSlider beforeUri={beforeUri} afterUri={afterUri} /> : null}
             {!sliderOpen && reelUri ? <ReelPreview uri={reelUri} /> : null}
             {!sliderOpen && !reelUri && compositeUri ? (
-              <Image source={{ uri: compositeUri }} style={[styles.side, { aspectRatio: previewAspect(view.look?.shape) }]} resizeMode="contain" />
+              <Image
+                source={{ uri: compositeUri }}
+                style={[styles.side, styles.shareSide, { aspectRatio: previewAspect(view.look?.shape) }]}
+                resizeMode="contain"
+              />
             ) : null}
             {view.manualTakedown ? (
               <ErrorText>Consent was withdrawn. Delete the post by hand. This app cannot remove it.</ErrorText>
             ) : null}
-            {!view.manualTakedown && shareStep === "instagram" && bothConnected ? (
-              <Button label="Post to connected accounts" disabled={busy} onPress={() => void shareTo("connected")} />
-            ) : null}
-            {!view.manualTakedown && shareStep === "instagram" && !bothConnected ? (
-              <Button label="Share to Instagram" disabled={busy} onPress={() => void shareTo("instagram")} />
-            ) : null}
-            {!view.manualTakedown && shareStep === "tiktok" ? (
-              <Button label="Now send to TikTok" disabled={busy} onPress={() => void shareTo("tiktok")} />
-            ) : null}
-            <Text numberOfLines={captionOpen ? undefined : 2}>{captionOpen ? view.chosenText : captionPreview(view.chosenText)}</Text>
-            <Button label={captionOpen ? "Hide full caption" : "Show full caption"} kind="ghost" onPress={() => setCaptionOpen((open) => !open)} />
-            <Button label="Change caption" kind="secondary" onPress={() => setOverride("caption")} />
-            {view.honestEdit ? <Text style={styles.ok}>Same lighting fix on both shots. No beauty filter.</Text> : null}
-            {copied ? <Text style={styles.ok}>Caption copied. Paste it if the other app asks.</Text> : null}
-            {shareNote ? <Text style={styles.ok}>{shareNote}</Text> : null}
-            {step === "shared" && shareStep === "instagram" ? <Text style={styles.ok}>This share was logged.</Text> : null}
-            {shareStep === "tiktok" ? (
-              <Button label="I need a TikTok account" kind="secondary" onPress={() => router.push("/tiktok-setup")} />
-            ) : null}
-            <Button label={moreOpen ? "Hide extra choices" : "More options"} kind="secondary" onPress={() => setMoreOpen((open) => !open)} />
-            {moreOpen ? (
-              <View style={styles.card}>
-                <Text style={styles.h2}>Look</Text>
-                <Muted>
-                  Now using {LOOK_CHOICES.find((choice) => choice.id === view.look?.template)?.label ?? "Classic"} and{" "}
-                  {SHAPE_CHOICES.find((choice) => choice.id === view.look?.shape)?.label ?? "Tall post"}.
-                </Muted>
-                {LOOK_CHOICES.map((choice) => (
-                  <Button
-                    key={choice.id}
-                    label={`${choice.label} · ${choice.plain}`}
-                    kind="secondary"
-                    selected={view.look?.template === choice.id}
-                    onPress={() => void changeLook({ template: choice.id })}
-                  />
-                ))}
-                <Text style={styles.h2}>Shape</Text>
-                {SHAPE_CHOICES.map((choice) => (
-                  <Button
-                    key={choice.id}
-                    label={choice.label}
-                    kind="secondary"
-                    selected={view.look?.shape === choice.id}
-                    onPress={() => void changeLook({ shape: choice.id })}
-                  />
-                ))}
-                <Text style={styles.h2}>Layout</Text>
-                {LAYOUT_CHOICES.map((choice) => (
-                  <Button
-                    key={choice.id}
-                    label={choice.label}
-                    kind="secondary"
-                    selected={view.look?.layout === choice.id}
-                    onPress={() => void changeLook({ layout: choice.id })}
-                  />
-                ))}
-                <Button label={view.look?.labels === false ? "Show Before and After words" : "Hide Before and After words"} kind="secondary" onPress={() => void changeLook({ labels: view.look?.labels === false })} />
-                <TextInput value={beforeLabel} onChangeText={setBeforeLabel} placeholder="Before" style={styles.textarea} />
-                <TextInput value={afterLabel} onChangeText={setAfterLabel} placeholder="After" style={styles.textarea} />
-                <Button label="Save these words" kind="secondary" onPress={() => void changeLook({ beforeLabel, afterLabel })} />
-                <Button label="Classic words" kind="secondary" onPress={() => void changeLook({ labelStyle: "classic" })} />
-                <Button label="Soft words" kind="secondary" onPress={() => void changeLook({ labelStyle: "bubble" })} />
-                <Button label="Words at the top" kind="secondary" onPress={() => void changeLook({ labelPosition: "top" })} />
-                <Button label="Words at the bottom" kind="secondary" onPress={() => void changeLook({ labelPosition: "bottom" })} />
-                <Button label="Zoom before in" kind="secondary" onPress={() => void changeLook({ zoomBefore: Math.min(200, (view.look?.zoomBefore ?? 100) + 10) })} />
-                <Button label="Zoom after in" kind="secondary" onPress={() => void changeLook({ zoomAfter: Math.min(200, (view.look?.zoomAfter ?? 100) + 10) })} />
-                {beforeUri ? (
-                  <PhotoDrag
-                    label="Drag the before photo"
-                    uri={beforeUri}
-                    onMove={(dx, dy) =>
-                      void changeLook({
-                        offsetBeforeX: clampOffset((view.look?.offsetBeforeX ?? 0) + dx),
-                        offsetBeforeY: clampOffset((view.look?.offsetBeforeY ?? 0) + dy),
-                      })
-                    }
-                  />
+            {!view.manualTakedown ? (
+              <View style={styles.shareControls}>
+                <View style={styles.checkRow}>
+                  {(["facebook", "instagram", "tiktok"] as const).map((platform) => (
+                    <Pressable
+                      key={platform}
+                      style={styles.check}
+                      onPress={() => setChecked((current) => ({ ...current, [platform]: !current[platform] }))}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: checked[platform] }}
+                      accessibilityLabel={platform === "facebook" ? "Facebook" : platform === "instagram" ? "Instagram" : "TikTok"}
+                    >
+                      <View style={[styles.box, checked[platform] ? styles.boxOn : null]}>
+                        {checked[platform] ? <Text style={styles.checkMark}>✓</Text> : null}
+                      </View>
+                      <Text style={styles.checkLabel}>
+                        {platform === "facebook" ? "Facebook" : platform === "instagram" ? "Instagram" : "TikTok"}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {(["facebook", "instagram", "tiktok"] as const).some((platform) => checked[platform] && !connected[platform]) ? (
+                  <Text style={styles.shareHint}>Accounts that are not connected will open this phone’s share sheet.</Text>
                 ) : null}
-                {afterUri ? (
-                  <PhotoDrag
-                    label="Drag the after photo"
-                    uri={afterUri}
-                    onMove={(dx, dy) =>
-                      void changeLook({
-                        offsetAfterX: clampOffset((view.look?.offsetAfterX ?? 0) + dx),
-                        offsetAfterY: clampOffset((view.look?.offsetAfterY ?? 0) + dy),
-                      })
-                    }
-                  />
-                ) : null}
-                <Button label="Reset zoom and position" kind="secondary" onPress={() => void changeLook({ zoomBefore: 100, zoomAfter: 100, offsetBeforeX: 0, offsetBeforeY: 0, offsetAfterX: 0, offsetAfterY: 0 })} />
-                <Button label="Dark divider" kind="secondary" onPress={() => void changeLook({ dividerColor: "#1c1614" })} />
-                <Button label="Light divider" kind="secondary" onPress={() => void changeLook({ dividerColor: "#ffffff" })} />
-                <Button label="Salon divider" kind="secondary" onPress={() => void changeLook({ dividerColor: "#7d2e3a" })} />
-                <Button label="Dark background" kind="secondary" onPress={() => void changeLook({ background: "solid", backgroundColor: "#1c1614" })} />
-                <Button label="Light background" kind="secondary" onPress={() => void changeLook({ background: "solid", backgroundColor: "#f3eee7" })} />
-                <Button label="Soft blurred background" kind="secondary" onPress={() => void changeLook({ background: "blur" })} />
-                <Button label="Swap before and after" kind="secondary" onPress={() => void changeLook({ swapped: !view.look?.swapped })} />
-                <Button label="Undo last change" kind="secondary" onPress={() => void runLookAction("undo")} />
-                <Button label="Reset the look" kind="secondary" onPress={() => void runLookAction("reset")} />
-                <Button label="Even the light and framing" kind="secondary" onPress={() => void runLookAction("enhance")} />
-                <Button label={view.look?.watermark ? "Hide salon name" : "Show salon name"} kind="secondary" onPress={() => void changeLook({ watermark: !view.look?.watermark })} />
-                <Button label="Save this as my usual look" kind="secondary" onPress={() => void saveDefaultLook({ ...(view.look ?? {}) })} />
-                <Button label="Standard quality" kind="secondary" onPress={() => void changeLook({ quality: "standard" })} />
-                <Button label="Higher quality" kind="secondary" onPress={() => void changeLook({ quality: "high" })} />
-                <Button label={sliderOpen ? "Show the finished picture" : "Slide to compare"} kind="secondary" onPress={() => setSliderOpen((open) => !open)} />
-                <Button label="Make a picture" kind="secondary" onPress={() => void changeLook({ output: "picture" })} />
-                <Button label="Make a short video" kind="secondary" onPress={() => void changeLook({ output: "video", videoStyle: view.beforeMediaType === "video" && view.afterMediaType === "video" ? "reel" : "wipe" })} />
-                <Button label="Wipe from before to after" kind="secondary" onPress={() => void changeLook({ output: "video", videoStyle: "wipe" })} />
-                <Button label="Fade from before to after" kind="secondary" onPress={() => void changeLook({ output: "video", videoStyle: "fade" })} />
-                <Button label="5 second video" kind="secondary" onPress={() => void changeLook({ output: "video", videoSeconds: 5 })} />
-                <Button label="10 second video" kind="secondary" onPress={() => void changeLook({ output: "video", videoSeconds: 10 })} />
-                <Button label="15 second video" kind="secondary" onPress={() => void changeLook({ output: "video", videoSeconds: 15 })} />
-                <Button
-                  label="Copy a private compare link"
-                  kind="secondary"
-                  onPress={() => {
-                    void createShareLink(view.appointmentId)
-                      .then(async (url) => {
-                        await Clipboard.setStringAsync(url);
-                        setShareNote("Private link copied. It stops working if consent is withdrawn.");
-                      })
-                      .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not make that link."));
-                  }}
-                />
-                {view.reelVersion ? <Button label="Download the short video" kind="secondary" onPress={() => void download("reel")} /> : null}
-                <Button label="Download the picture" kind="secondary" onPress={() => void download("composite")} />
-                <Button label="Download before" kind="secondary" onPress={() => void download("before")} />
-                <Button label="Download after" kind="secondary" onPress={() => void download("after")} />
-                <Button label="Connections" kind="secondary" onPress={() => router.push("/settings")} />
+                <SlideToPost disabled={busy} onPost={() => void postChecked()} />
               </View>
             ) : null}
+            <Text style={styles.captionPreview} numberOfLines={4}>
+              {screenCaption()}
+            </Text>
+            {view.contact ? (
+              <View>
+                <Text style={styles.captionPreview}>{view.contact.salonName}</Text>
+                <Text style={styles.captionPreview}>{view.contact.phone}</Text>
+                <Text style={styles.captionPreview}>Book Now with {view.contact.stylistName || "your stylist"}</Text>
+                <Text style={styles.captionPreview}>{view.look?.cta || "Contact me to learn more."}</Text>
+              </View>
+            ) : null}
+            {copied ? <Text style={styles.ok}>The words were copied. Paste them if the other app asks.</Text> : null}
+            {shareNote ? <Text style={styles.ok}>{shareNote}</Text> : null}
+            {step === "shared" && shareStep === "instagram" ? <Text style={styles.ok}>This share was saved.</Text> : null}
+            <ShareTools
+              view={view}
+              beforeUri={beforeUri}
+              afterUri={afterUri}
+              beforeLabel={beforeLabel}
+              afterLabel={afterLabel}
+              sliderOpen={sliderOpen}
+              busy={busy}
+              onBeforeLabel={setBeforeLabel}
+              onAfterLabel={setAfterLabel}
+              onLook={(next) => void changeLook(next)}
+              onAction={(action) => void runLookAction(action)}
+              onCompare={() => setSliderOpen((open) => !open)}
+              onPrivateLink={() => {
+                void createShareLink(view.appointmentId)
+                  .then(async (url) => {
+                    await Clipboard.setStringAsync(url);
+                    setShareNote("Private link copied. It stops working if the client takes consent back.");
+                  })
+                  .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not make that link."));
+              }}
+              onSave={(kind) => void download(kind)}
+              onCaption={() => setOverride("caption")}
+              onRemember={() => void saveDefaultLook({ ...(view.look ?? {}) })}
+            />
           </View>
         ) : null}
 
@@ -559,6 +583,7 @@ const styles = StyleSheet.create({
   content: { padding: 20, paddingBottom: 48, gap: 8 },
   back: { fontWeight: "800", minHeight: 44, textAlignVertical: "center", color: colors.ink },
   title: { fontSize: 34, lineHeight: 36, fontWeight: "600", color: colors.ink },
+  shareTitle: { fontSize: 22, lineHeight: 26, fontWeight: "700", color: colors.ink },
   lead: { marginVertical: 8, color: colors.ink },
   stack: { gap: 10, marginTop: 8 },
   release: { backgroundColor: "#faf6f1", borderRadius: 16, padding: 12, color: colors.ink, lineHeight: 22 },
@@ -566,9 +591,23 @@ const styles = StyleSheet.create({
   choiceLabel: { fontWeight: "700", color: colors.ink, flex: 1 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.line },
   radioOn: { borderColor: colors.accent, backgroundColor: colors.accent },
-  check: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  box: { width: 28, height: 28, borderRadius: 6, borderWidth: 2, borderColor: colors.line, backgroundColor: colors.white },
-  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  shareControls: { gap: 8 },
+  checkRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  check: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, flex: 1 },
+  box: {
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  boxOn: { backgroundColor: colors.white, borderColor: colors.accent },
+  checkMark: { color: colors.accent, fontSize: 20, fontWeight: "800", lineHeight: 22 },
+  checkLabel: { fontWeight: "700", color: colors.ink, fontSize: 14 },
+  shareHint: { color: colors.ink, fontSize: 14, lineHeight: 18 },
   card: {
     backgroundColor: colors.paper,
     borderWidth: 1,
@@ -587,6 +626,8 @@ const styles = StyleSheet.create({
   },
   captionOn: { borderColor: colors.accent },
   captionStyle: { color: colors.accent, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.6, fontSize: 12 },
+  captionBody: { fontSize: 17, lineHeight: 24, color: colors.ink },
+  captionPreview: { fontSize: 17, lineHeight: 24, color: colors.ink },
   textarea: {
     minHeight: 140,
     borderRadius: 16,
@@ -597,6 +638,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
   },
   side: { width: "100%", borderRadius: 18, backgroundColor: "#111" },
+  shareSide: { maxHeight: 280, alignSelf: "center" },
   ok: { color: colors.good, fontWeight: "800" },
   h2: { fontSize: 24, fontWeight: "600" },
   hiddenCamera: { height: 0, overflow: "hidden", opacity: 0 },

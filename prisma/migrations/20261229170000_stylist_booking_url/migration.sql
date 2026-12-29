@@ -1,0 +1,1 @@
+ALTER TABLE "Stylist" ADD COLUMN "bookingUrl" TEXT NOT NULL DEFAULT '';

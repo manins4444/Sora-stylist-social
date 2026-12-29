@@ -2,7 +2,8 @@ import { randomUUID } from "crypto";
 import sharp from "sharp";
 import { getCaptionGenerator } from "@/lib/captions";
 import { clientNamesToBlock, validateCaption, type CaptionContext } from "@/lib/captions/prompt";
-import { parseSettings } from "@/lib/salon";
+import { stylistBookingUrl } from "@/lib/booking/stylist-link";
+import { parseSettings, SALON } from "@/lib/salon";
 import { clientRefHmac, decryptString, encryptString, tenantHmacSecret } from "@/lib/crypto";
 import { formatSalonTime } from "@/lib/dates";
 import { displayFirstName, firstNameExpiry } from "@/lib/privacy";
@@ -149,6 +150,13 @@ export function toCaptureView(appointment: Detail): CaptureView {
     shareStatus,
     look: parseLook(job?.lookJson),
     output: chosenOutput(parseLook(job?.lookJson), mediaTypeOf(before) === "video" && mediaTypeOf(after) === "video"),
+    contact: {
+      salonName: SALON.name,
+      phone: SALON.phone,
+      phoneTel: SALON.phoneTel,
+      bookingUrl: stylistBookingUrl(appointment.stylist.bookingUrl, SALON.bookingUrl),
+      stylistName: appointment.stylist.displayName,
+    },
   };
 }
 
@@ -323,6 +331,7 @@ function contextFromParts(appointment: Detail, settings: ReturnType<typeof parse
     serviceNames: [appointment.service.name],
     city: "",
     bookingLink: "",
+    salonPhone: "",
     editDisclosure: settings.editDisclosure,
     hashtagPool: settings.hashtagPool,
     bannedWords: settings.bannedWords,
@@ -340,7 +349,8 @@ async function contextFor(tx: Tx, appointment: Detail): Promise<CaptionContext> 
     salonName: tenant.name,
     salonVoice: tenant.voiceProfile,
     city: tenant.city,
-    bookingLink: tenant.bookingUrl,
+    bookingLink: stylistBookingUrl(appointment.stylist.bookingUrl, tenant.bookingUrl),
+    salonPhone: SALON.phone,
   };
 }
 
@@ -471,7 +481,21 @@ async function storeProcessed(
 
 export async function getCaptureView(session: SessionPayload, appointmentId: string): Promise<CaptureView> {
   const appointment = await requireAppointment(session, appointmentId, false);
-  return toCaptureView(appointment);
+  return withContact(session.tenantId, appointment);
+}
+
+async function withContact(tenantId: string, appointment: Detail): Promise<CaptureView> {
+  const tenant = await withTenant(tenantId, (tx) => tx.tenant.findFirst({ where: { id: tenantId }, select: { name: true, bookingUrl: true } }));
+  return {
+    ...toCaptureView(appointment),
+    contact: {
+      salonName: tenant?.name ?? SALON.name,
+      phone: SALON.phone,
+      phoneTel: SALON.phoneTel,
+      bookingUrl: stylistBookingUrl(appointment.stylist.bookingUrl, tenant?.bookingUrl),
+      stylistName: appointment.stylist.displayName,
+    },
+  };
 }
 
 /**

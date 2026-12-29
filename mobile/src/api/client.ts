@@ -124,7 +124,7 @@ export async function saveCaption(appointmentId: string, captionId: string, text
 export async function recordShare(
   appointmentId: string,
   outcome: "handed_off" | "downloaded" | "cancelled",
-  channel: "instagram_share_sheet" | "tiktok_share_sheet" = "instagram_share_sheet",
+  channel: "instagram_share_sheet" | "tiktok_share_sheet" | "facebook_share_sheet" = "instagram_share_sheet",
 ): Promise<CaptureView> {
   const data = await request<{ view?: CaptureView }>(`/api/capture/${appointmentId}/share`, {
     method: "POST",
@@ -188,6 +188,8 @@ export type OnboardingProfile = {
   phone: string;
   dailyCaptureGoal: number;
   dailyPostGoal: number;
+  bookingUrl: string;
+  salonBookingUrl: string;
   onboarded: boolean;
 };
 
